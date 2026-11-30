@@ -4,80 +4,115 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-This is a static academic personal website built with plain HTML and CSS. The site showcases research publications, professional experience, and academic contributions in computer vision, computer graphics, and machine learning.
+Static personal site for Ayush Saraf — Staff Software Engineer at Meta Reality Labs, tech lead for
+Meta Horizon Hyperscape. Plain HTML/CSS/JS, no build step, no dependencies. Deployed to GitHub Pages
+on the custom domain in `CNAME` (www.ayushsaraf.com).
 
-## Architecture
+The hero renders a real 3D Gaussian splat scene in WebGL2, written for this site.
 
-### File Structure
+## File Structure
 
-- `index.html` - Single-page website containing all content including bio, research publications, and professional activities
-- `stylesheet.css` - Styling with Lato font family, custom link colors (#1772d0 primary, #f09228 hover), and responsive media elements
-- `images/` - Profile photos, publication thumbnails/videos, and visual assets
-- `data/` - BibTeX files for publications (amico.bib, boostingvs.bib, dyndyn.bib, fgvc.bib, omnimatterf.bib, photos3d.bib, rodynerf.bib)
-- `CNAME` - GitHub Pages custom domain configuration
+- `index.html` — the whole page: hero, Hyperscape, Research, Making, About
+- `stylesheet.css` — design tokens plus all layout; light-first with a dark theme
+- `js/splats.js` — the Gaussian splat renderer (see below)
+- `js/site.js` — theme toggle, scroll reveals, side rail, lazy video playback
+- `images/` — photos, publication media (mp4), and `images/posters/` thumbnails
+- `data/` — BibTeX files for publications
+- `.claude/serve.py` + `.claude/launch.json` — dev server that sends `Cache-Control: no-store`
 
-### Content Structure
-
-The index.html follows a table-based layout (max-width: 800px, centered) with these sections:
-
-1. **Header**: Bio with profile photo, name, current position at Meta Reality Labs, contact links (Email, Google Scholar, Twitter, Github)
-2. **Research Introduction**: Brief research interests summary
-3. **Publications**: Research papers displayed with:
-   - 25% width left column: Thumbnail image or autoplay video
-   - 75% width right column: Title, authors (with name in bold), venue, links (project page, video, paper, code)
-   - Highlighted rows (bgcolor="#ffffd0") for select publications
-4. **Miscellanea**: Professional service activities (program committee, peer reviewing)
-
-### Visual Design
-
-- Highlighted publications use `bgcolor="#ffffd0"` on table rows
-- Publication media uses `.one` and `.two` classes for 160x160px containers
-- Videos are set to `muted autoplay loop` for continuous playback
-- Responsive hover effects with `.fade` class for opacity transitions
-
-## Development
-
-### Viewing the Site Locally
-
-Since this is a static HTML site, open `index.html` directly in a browser:
+## Running Locally
 
 ```bash
-open index.html
+python3 .claude/serve.py 8777
 ```
 
-Or serve with a simple HTTP server:
+Then open `http://localhost:8777`.
 
-```bash
-python -m http.server 8000
-```
+Use this rather than `python -m http.server`: the browser aggressively caches `js/*.js` from a plain
+http.server, which silently serves stale code after an edit. Opening `index.html` over `file://`
+also degrades the hero — the splat portrait reads pixels from a canvas, which `file://` taints, so
+the renderer falls back to the procedural island scene.
 
-Then visit `http://localhost:8000`
+## The splat renderer (`js/splats.js`)
 
-### Deployment
+A dependency-free 3D Gaussian splatting rasterizer. Per frame it:
 
-This site is configured for GitHub Pages with a custom domain (specified in CNAME). Push to the repository's main branch to deploy.
+1. CPU counting-sorts all gaussians back-to-front by view depth (65536 buckets, skipped when the
+   camera has not moved)
+2. projects each 3D covariance to a 2D screen covariance with the perspective Jacobian
+   (`cov2d = J W Σ Wᵀ Jᵀ`), in the vertex shader
+3. eigendecomposes that 2×2 covariance for the major/minor axes, and expands one instanced quad per
+   gaussian over its 3σ support
+4. composites with premultiplied alpha, depth test off
+
+Gaussian data lives in an `RGBA32F` texture, 4 texels per splat (mean + opacity, covariance, reveal
+order, colour), indexed by an instanced `uint` attribute holding the sort order.
+
+Three scene sources:
+
+- **Portrait (default)** — `buildPortrait()` turns `images/ayush.png` into splats: one gaussian per
+  sampled opaque pixel, lifted onto a dome + luminance relief, oriented to the relief normal, with a
+  sparse darker shell behind so the silhouette has volume. Because the relief is only valid
+  near-frontal, the camera sways within ±0.7 rad instead of orbiting (`portraitMode`).
+- **Island** — `buildWorld()`, a procedural floating island (terrain, lake, trees, haze). Used as
+  the fallback when the photo cannot be read, or via `?scene=island`.
+- **A real capture** — drop a `.splat` file on the hero, or pass `?splat=<https url>`.
+  `parseSplatFile()` reads the standard 32-byte record layout and switches to free orbit.
+
+Render modes (the hero's segmented control): `0` splats, `1` ellipsoid outlines at 1σ, `2` centers.
+
+Framing is computed from the canvas aspect in `framing()`, not from breakpoints — a narrow canvas
+has a narrow horizontal field, so the camera must pull back. Wide viewports also push the subject
+right of centre to clear space for the headline.
+
+Note: the wheel only zooms with ctrl/cmd held (that is also what a trackpad pinch sends). Plain
+wheel events must keep scrolling the page, since the hero is nearly full height.
+
+## Design
+
+Tokens live in `:root` in `stylesheet.css`, redefined under `:root[data-theme='dark']`. The theme is
+set before first paint by an inline script in `<head>` (localStorage, else `prefers-color-scheme`),
+and `js/site.js` dispatches a `themechange` event that the renderer listens for to cross-fade the
+GL background.
+
+- Light: warm bone `#f7f6f3`, ink `#17191c`, accent `#b2603c`
+- Dark: `#111214`, ink `#eceae6`, accent `#e2906a`
+- One typeface (Inter), weight carries the hierarchy: 200–350 for display and body, 550–600 for
+  emphasis. Keep headings thin and let bold words stand out.
+- The nav is fully transparent until scrolled, then gains a blurred surface. It must never read as a
+  coloured band against the hero.
+- Layout is a 12-column grid used asymmetrically (section label in columns 1–3, content from 4).
+  Avoid uniform card grids; mix spans.
+
+Copy is deliberately short. Prefer one clear sentence to a paragraph.
 
 ## Making Changes
 
-### Adding a New Publication
+### Sections and their layouts
 
-1. Add the publication entry in `index.html` within the publications table
-2. Follow the existing pattern: create a `<tr>` element (optionally with `bgcolor="#ffffd0"` for highlighting)
-3. Left `<td>`: Add thumbnail image or video in a div with classes `one` and `two`
-4. Right `<td>`: Include title (wrapped in `<span class="papertitle">`), authors (your name in `<strong>`), venue in `<em>`, and links
-5. Add corresponding BibTeX file to `data/` directory
-6. Add media assets (images/videos) to `images/` directory
+- **Research — the gallery (`.gallery`).** Every paper is visible and readable at once: an irregular
+  12-column grid of bare thumbnails with varied `--span` widths and a `--lift` stagger off the
+  baseline, so it reads as a composition rather than a table. Authors and links unfold on hover from
+  a panel that hangs below the thumbnail over the page, so opening one never reflows the grid. Under
+  `@media (hover: none)` that panel is simply always open.
+- **Making — the flow scatter (`.scatter`).** Loosely tilted sheets in CSS columns; whichever is
+  nearest the middle of the viewport comes forward, with hover overriding where hover exists.
 
-### Updating Profile Information
+An earlier version of Research was a scroll-driven constellation (a sticky full-bleed stage that
+pulled one paper into focus at a time). It was dropped on purpose: it cost ~4.5 screens of scroll,
+could not be skimmed, broke find-in-page because non-focused titles were `display: none`, allowed no
+deep links, and needed hand-tuned coordinates for every new paper. Keep titles in the flow and
+visible.
 
-Edit the bio section in `index.html` (lines 23-41). The layout uses a 63% text / 40% image split.
+### Adding a publication
 
-### Styling Changes
+Add an `<article class="paper up">` inside `.gallery` with `style="--span: N; --lift: N"`. `--span`
+is its width in grid columns at >=1000px and `--lift` its vertical offset in px; keep each row's
+spans adding to 12 and vary them so no two rows match. Inside: a `.paper-shot` media link, then
+`.paper-info` with `.work-meta` (year + venue), an `h3` link, and a `.paper-more` block holding
+`.authors` and `.work-links`.
 
-Modify `stylesheet.css`. Key design tokens:
-- Primary link color: `#1772d0`
-- Hover color: `#f09228`
-- Font: Lato (fallback: Verdana, Helvetica, sans-serif)
-- Base font size: 14px
-- Name font size: 32px
-- Heading font size: 22px
+### Images
+
+Always let images keep their aspect ratio. A `height` attribute together with `width: 100%` and no
+`height: auto` stretches them — `img { height: auto }` in the stylesheet guards this.

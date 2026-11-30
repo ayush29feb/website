@@ -1,0 +1,1065 @@
+/* =============================================================================
+   splats.js — real-time 3D Gaussian Splatting, WebGL2, no dependencies.
+
+   Each gaussian is defined by a mean, a 3D covariance (built from an
+   orthonormal frame and per-axis scales), a color and an opacity. Per frame we
+   - project the 3D covariance into screen space with the perspective Jacobian,
+   - eigendecompose the resulting 2x2 covariance to get the major/minor axes,
+   - expand one instanced quad per gaussian over its 3-sigma support,
+   - and composite back-to-front with premultiplied alpha after a CPU
+     counting-sort over view depth.
+
+   The default scene is generated procedurally (a synthetic "capture" of a
+   floating island), so the page ships no third-party splat data. A standard
+   .splat file can be dropped on the canvas, or passed as ?splat=<url>.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  var canvas = document.getElementById('splat-canvas');
+  if (!canvas) return;
+
+  var gl = canvas.getContext('webgl2', {
+    antialias: false,
+    alpha: true,
+    premultipliedAlpha: true,
+    powerPreference: 'high-performance'
+  });
+
+  if (!gl) {
+    document.documentElement.classList.add('no-webgl2');
+    return;
+  }
+  document.documentElement.classList.add('has-webgl2');
+
+  /* ---------------------------------------------------------------- math -- */
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6d2b79f5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hash2(x, y) {
+    var h = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+    return h - Math.floor(h);
+  }
+
+  function smooth(t) { return t * t * (3 - 2 * t); }
+
+  function noise2(x, y) {
+    var xi = Math.floor(x), yi = Math.floor(y);
+    var xf = x - xi, yf = y - yi;
+    var u = smooth(xf), v = smooth(yf);
+    var a = hash2(xi, yi), b = hash2(xi + 1, yi);
+    var c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+    return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+  }
+
+  function fbm(x, y, octaves) {
+    var sum = 0, amp = 0.5, norm = 0;
+    for (var i = 0; i < octaves; i++) {
+      sum += amp * noise2(x, y);
+      norm += amp;
+      amp *= 0.5;
+      x *= 2.03; y *= 2.01;
+    }
+    return sum / norm;
+  }
+
+  function lookAt(out, ex, ey, ez, tx, ty, tz) {
+    var zx = ex - tx, zy = ey - ty, zz = ez - tz;
+    var zl = Math.hypot(zx, zy, zz) || 1;
+    zx /= zl; zy /= zl; zz /= zl;
+    // up = (0,1,0)
+    // x = normalize(cross(up, z)) with up = (0, 1, 0)
+    var xx = zz, xy = 0, xz = -zx;
+    var xl = Math.hypot(xx, xy, xz) || 1;
+    xx /= xl; xy /= xl; xz /= xl;
+    var yx = zy * xz - zz * xy;
+    var yy = zz * xx - zx * xz;
+    var yz = zx * xy - zy * xx;
+    out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+    out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+    out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+    out[12] = -(xx * ex + xy * ey + xz * ez);
+    out[13] = -(yx * ex + yy * ey + yz * ez);
+    out[14] = -(zx * ex + zy * ey + zz * ez);
+    out[15] = 1;
+    return out;
+  }
+
+  /* ------------------------------------------------------------- builder -- */
+
+  // Accumulates gaussians, then packs them into the GPU layout:
+  // texel 0: mean.xyz, opacity
+  // texel 1: cov(0,0) cov(0,1) cov(0,2) revealOrder
+  // texel 2: cov(1,1) cov(1,2) cov(2,2) unused
+  // texel 3: color.rgb, unused
+  function Builder(capacity, rng) {
+    this.n = 0;
+    this.cap = capacity;
+    this.pos = new Float32Array(capacity * 3);
+    this.cov = new Float32Array(capacity * 6);
+    this.col = new Float32Array(capacity * 3);
+    this.alpha = new Float32Array(capacity);
+    this.order = new Float32Array(capacity);
+    this.rng = rng;
+  }
+
+  // frame: three orthonormal axes (a, b, c); sizes: std-dev along each axis
+  Builder.prototype.push = function (px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz, s0, s1, s2, r, g, b, a) {
+    if (this.n >= this.cap) return;
+    var i = this.n++;
+    this.pos[i * 3] = px; this.pos[i * 3 + 1] = py; this.pos[i * 3 + 2] = pz;
+
+    // Sigma = R diag(s^2) R^T, R = [a b c] as columns
+    var q0 = s0 * s0, q1 = s1 * s1, q2 = s2 * s2;
+    var c6 = i * 6;
+    this.cov[c6 + 0] = ax * ax * q0 + bx * bx * q1 + cx * cx * q2;
+    this.cov[c6 + 1] = ax * ay * q0 + bx * by * q1 + cx * cy * q2;
+    this.cov[c6 + 2] = ax * az * q0 + bx * bz * q1 + cx * cz * q2;
+    this.cov[c6 + 3] = ay * ay * q0 + by * by * q1 + cy * cy * q2;
+    this.cov[c6 + 4] = ay * az * q0 + by * bz * q1 + cy * cz * q2;
+    this.cov[c6 + 5] = az * az * q0 + bz * bz * q1 + cz * cz * q2;
+
+    this.col[i * 3] = r; this.col[i * 3 + 1] = g; this.col[i * 3 + 2] = b;
+    this.alpha[i] = a;
+    this.order[i] = this.rng();
+  };
+
+  // Convenience: splat lying on a surface with normal n, isotropic in-plane
+  Builder.prototype.surfel = function (px, py, pz, nx, ny, nz, radius, thickness, r, g, b, a) {
+    var l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    var ux = 0, uy = 1, uz = 0;
+    if (Math.abs(ny) > 0.95) { ux = 1; uy = 0; }
+    var tx = uy * nz - uz * ny, ty = uz * nx - ux * nz, tz = ux * ny - uy * nx;
+    var tl = Math.hypot(tx, ty, tz) || 1;
+    tx /= tl; ty /= tl; tz /= tl;
+    var sx = ny * tz - nz * ty, sy = nz * tx - nx * tz, sz = nx * ty - ny * tx;
+    var e = 0.7 + this.rng() * 0.6; // anisotropy, like a real optimized splat
+    this.push(px, py, pz, tx, ty, tz, sx, sy, sz, nx, ny, nz,
+      radius * e, radius / e, thickness, r, g, b, a);
+  };
+
+  Builder.prototype.blob = function (px, py, pz, rad, r, g, b, a) {
+    var e1 = 0.65 + this.rng() * 0.7, e2 = 0.65 + this.rng() * 0.7;
+    var th = this.rng() * Math.PI, ph = this.rng() * Math.PI * 2;
+    var ax = Math.sin(th) * Math.cos(ph), ay = Math.cos(th), az = Math.sin(th) * Math.sin(ph);
+    var ux = 0, uy = 1, uz = 0;
+    if (Math.abs(ay) > 0.95) { ux = 1; uy = 0; }
+    var bx = uy * az - uz * ay, by = uz * ax - ux * az, bz = ux * ay - uy * ax;
+    var bl = Math.hypot(bx, by, bz) || 1;
+    bx /= bl; by /= bl; bz /= bl;
+    var cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+    this.push(px, py, pz, ax, ay, az, bx, by, bz, cx, cy, cz,
+      rad * e1, rad * e2, rad / (e1 * e2), r, g, b, a);
+  };
+
+  Builder.prototype.pack = function () {
+    var n = this.n;
+    var perRow = 512;                  // 512 splats * 4 texels = 2048 px wide
+    var width = perRow * 4;
+    var height = Math.max(1, Math.ceil(n / perRow));
+    var data = new Float32Array(width * height * 4);
+    for (var i = 0; i < n; i++) {
+      var row = (i / perRow) | 0;
+      var col = (i % perRow) * 4;
+      var o = (row * width + col) * 4;
+      var c6 = i * 6;
+      data[o + 0] = this.pos[i * 3];
+      data[o + 1] = this.pos[i * 3 + 1];
+      data[o + 2] = this.pos[i * 3 + 2];
+      data[o + 3] = this.alpha[i];
+      data[o + 4] = this.cov[c6 + 0];
+      data[o + 5] = this.cov[c6 + 1];
+      data[o + 6] = this.cov[c6 + 2];
+      data[o + 7] = this.order[i];
+      data[o + 8] = this.cov[c6 + 3];
+      data[o + 9] = this.cov[c6 + 4];
+      data[o + 10] = this.cov[c6 + 5];
+      data[o + 11] = 0;
+      data[o + 12] = this.col[i * 3];
+      data[o + 13] = this.col[i * 3 + 1];
+      data[o + 14] = this.col[i * 3 + 2];
+      data[o + 15] = 0;
+    }
+    return { data: data, width: width, height: height, count: n, pos: this.pos.subarray(0, n * 3) };
+  };
+
+  /* --------------------------------------------------------------- scene -- */
+
+  function buildWorld(budget) {
+    var rng = mulberry32(0x5eed29);
+    var B = new Builder(budget + 2048, rng);
+
+    var AMP = 0.30, LAKE = 0.022;
+    var LX = 0.42, LY = 0.82, LZ = 0.38; // key light
+
+    function height(x, z) {
+      var r = Math.hypot(x, z);
+      var fall = 1 - smooth(Math.min(1, Math.max(0, (r - 0.52) / 0.48)));
+      var h = fbm(x * 2.1 + 10, z * 2.1 + 10, 5);
+      h = Math.pow(h, 1.35);
+      var ridge = Math.pow(Math.max(0, 1 - Math.abs(fbm(x * 1.1 - 4, z * 1.1 + 7, 3) - 0.5) * 2.6), 2);
+      return (h * 0.82 + ridge * 0.28) * AMP * fall;
+    }
+
+    function shade(nx, ny, nz, r, g, b, ao) {
+      var d = nx * LX + ny * LY + nz * LZ;
+      var k = 0.42 + 0.72 * Math.max(0, d);
+      k *= ao;
+      // sky bounce on up-facing surfaces, warm bounce from below
+      var sky = 0.10 * Math.max(0, ny);
+      var warm = 0.05 * Math.max(0, -ny);
+      return [
+        Math.min(1, r * k + sky * 0.45 + warm * 0.9),
+        Math.min(1, g * k + sky * 0.62 + warm * 0.55),
+        Math.min(1, b * k + sky * 0.95 + warm * 0.3)
+      ];
+    }
+
+    // ---- terrain shell -----------------------------------------------------
+    var nTerrain = Math.round(budget * 0.60);
+    var eps = 0.004;
+    for (var i = 0; i < nTerrain; i++) {
+      var ang = rng() * Math.PI * 2;
+      var rad = Math.sqrt(rng()) * 1.0;
+      var x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
+      var h = height(x, z);
+      if (h <= 0.0008 && rad > 0.55) continue;
+
+      var hx = height(x + eps, z) - height(x - eps, z);
+      var hz = height(x, z + eps) - height(x, z - eps);
+      var nx = -hx / (2 * eps), nz = -hz / (2 * eps), ny = 1;
+      var nl = Math.hypot(nx, ny, nz);
+      nx /= nl; ny /= nl; nz /= nl;
+      var slope = 1 - ny;
+
+      var r, g, b;
+      if (h < LAKE && rad < 0.78) {
+        // lake bed
+        r = 0.21; g = 0.27; b = 0.26;
+      } else if (h > 0.235 && slope < 0.45) {
+        var t = Math.min(1, (h - 0.235) / 0.05);
+        r = 0.55 + 0.35 * t; g = 0.60 + 0.33 * t; b = 0.63 + 0.31 * t;
+      } else if (slope > 0.42) {
+        var v = noise2(x * 24, z * 24) * 0.14;
+        r = 0.44 + v; g = 0.41 + v; b = 0.38 + v;
+      } else if (h < 0.055) {
+        var s = noise2(x * 30, z * 30) * 0.10;
+        r = 0.70 + s; g = 0.63 + s; b = 0.48 + s;
+      } else {
+        var gv = noise2(x * 18 + 3, z * 18 - 2);
+        r = 0.26 + gv * 0.14; g = 0.42 + gv * 0.20; b = 0.22 + gv * 0.10;
+      }
+
+      var ao = 0.78 + 0.22 * Math.min(1, h / 0.12) * (1 - slope * 0.5);
+      var c = shade(nx, ny, nz, r, g, b, ao);
+      var sz = 0.0105 + rng() * 0.0075;
+      B.surfel(x, h, z, nx, ny, nz, sz, 0.0022 + rng() * 0.0016, c[0], c[1], c[2], 0.93);
+    }
+
+    // ---- underside: rock mass tapering to a point --------------------------
+    var nUnder = Math.round(budget * 0.20);
+    for (var j = 0; j < nUnder; j++) {
+      var a2 = rng() * Math.PI * 2;
+      var t2 = Math.pow(rng(), 0.75);          // 0 at rim, 1 at tip
+      var rr = (1 - t2) * (0.62 + 0.34 * noise2(Math.cos(a2) * 3, Math.sin(a2) * 3));
+      var warp = 0.78 + 0.5 * fbm(Math.cos(a2) * 2.6 + 30, t2 * 3.4 + 30, 4);
+      var depth = -t2 * 0.92 * warp;
+      var px = Math.cos(a2) * rr, pz = Math.sin(a2) * rr;
+      var ny2 = -0.35 - 0.55 * t2;
+      var nl2 = Math.hypot(px, ny2, pz) || 1;
+      var shadeV = 0.62 + 0.38 * noise2(px * 16, depth * 16);
+      var rb = 0.30 * shadeV, gb = 0.255 * shadeV, bb = 0.225 * shadeV;
+      var c2 = shade(px / nl2, ny2 / nl2, pz / nl2, rb, gb, bb, 0.52 + 0.3 * (1 - t2));
+      B.surfel(px, depth + 0.012, pz, px / nl2, ny2 / nl2, pz / nl2,
+        0.014 + rng() * 0.012, 0.004 + rng() * 0.004, c2[0], c2[1], c2[2], 0.9);
+    }
+
+    // ---- lake surface ------------------------------------------------------
+    var nWater = Math.round(budget * 0.045);
+    for (var w = 0; w < nWater; w++) {
+      var aw = rng() * Math.PI * 2, rw = Math.sqrt(rng()) * 0.78;
+      var xw = Math.cos(aw) * rw, zw = Math.sin(aw) * rw;
+      if (height(xw, zw) >= LAKE) continue;
+      var dep = (LAKE - height(xw, zw)) / LAKE;
+      B.surfel(xw, LAKE + 0.001, zw, 0, 1, 0, 0.016 + rng() * 0.012, 0.0012,
+        0.30 - dep * 0.13, 0.56 - dep * 0.18, 0.63 - dep * 0.16, 0.42 + dep * 0.2);
+    }
+
+    // ---- trees -------------------------------------------------------------
+    var trees = 0, guard = 0;
+    var treeTarget = Math.max(14, Math.round(budget / 2600));
+    while (trees < treeTarget && guard++ < treeTarget * 60) {
+      var ta = rng() * Math.PI * 2, tr = Math.sqrt(rng()) * 0.86;
+      var tx2 = Math.cos(ta) * tr, tz2 = Math.sin(ta) * tr;
+      var th2 = height(tx2, tz2);
+      if (th2 < 0.05 || th2 > 0.21) continue;
+      var sx2 = (height(tx2 + eps, tz2) - height(tx2 - eps, tz2)) / (2 * eps);
+      var sz2 = (height(tx2, tz2 + eps) - height(tx2, tz2 - eps)) / (2 * eps);
+      if (Math.hypot(sx2, sz2) > 0.85) continue;
+      trees++;
+      var hgt = 0.055 + rng() * 0.05;
+      for (var k = 0; k < 10; k++) {
+        var f = k / 10;
+        B.blob(tx2 + (rng() - 0.5) * 0.004, th2 + f * hgt * 0.8, tz2 + (rng() - 0.5) * 0.004,
+          0.0045, 0.21, 0.15, 0.11, 0.95);
+      }
+      var leaves = 42 + ((rng() * 26) | 0);
+      var hue = rng();
+      for (var l = 0; l < leaves; l++) {
+        var u = rng(), vv = rng(), ww = rng();
+        var ph2 = u * Math.PI * 2, cth = vv * 2 - 1, sth = Math.sqrt(1 - cth * cth);
+        var rr2 = Math.pow(ww, 0.45) * (0.021 + rng() * 0.012);
+        var lx = tx2 + sth * Math.cos(ph2) * rr2 * 1.25;
+        var ly = th2 + hgt * 0.85 + cth * rr2 * 1.5 + rr2 * 0.4;
+        var lz = tz2 + sth * Math.sin(ph2) * rr2 * 1.25;
+        var lit = 0.55 + 0.45 * Math.max(0, (cth * 0.8 + 0.3));
+        B.blob(lx, ly, lz, 0.0062 + rng() * 0.0045,
+          (0.14 + hue * 0.10) * lit, (0.34 + hue * 0.12) * lit, (0.15 + hue * 0.05) * lit, 0.86);
+      }
+    }
+
+    // ---- floaters: the haze and stray gaussians every real capture has ------
+    var nFloat = Math.round(budget * 0.045);
+    for (var f2 = 0; f2 < nFloat; f2++) {
+      var fa = rng() * Math.PI * 2;
+      var fr = 0.35 + rng() * 1.25;
+      var fy = -0.75 + rng() * 1.25;
+      B.blob(Math.cos(fa) * fr, fy, Math.sin(fa) * fr,
+        0.014 + rng() * 0.032, 0.42, 0.50, 0.58, 0.018 + rng() * 0.035);
+    }
+
+    return B.pack();
+  }
+
+  /* ------------------------------------------------------------ portrait -- */
+
+  // A cut-out photo becomes a splat portrait: one gaussian per sampled pixel,
+  // lifted onto a smooth bust relief (dome + luminance micro-relief), oriented
+  // to the relief normal, with a sparse darker shell behind so the silhouette
+  // reads as volume rather than as a sheet of paper.
+  function buildPortrait(img, budget) {
+    var G = budget > 50000 ? 340 : 220;
+    var c = document.createElement('canvas');
+    c.width = c.height = G;
+    var ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0, G, G);
+    var px = ctx.getImageData(0, 0, G, G).data;   // throws if the canvas is tainted
+
+    var alpha = new Float32Array(G * G);
+    var lum = new Float32Array(G * G);
+    var opaque = 0, i, j;
+    for (i = 0; i < G * G; i++) {
+      var a = px[i * 4 + 3] / 255;
+      alpha[i] = a;
+      lum[i] = (px[i * 4] * 0.299 + px[i * 4 + 1] * 0.587 + px[i * 4 + 2] * 0.114) / 255;
+      if (a > 0.5) opaque++;
+    }
+    if (opaque < 500) throw new Error('portrait: not enough opaque pixels');
+
+    // Local alpha coverage, used to taper the relief at the silhouette.
+    function cover(cx, cy) {
+      var sum = 0, n = 0;
+      for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
+          var x = cx + dx, y = cy + dy;
+          if (x < 0 || y < 0 || x >= G || y >= G) continue;
+          sum += alpha[y * G + x]; n++;
+        }
+      }
+      return n ? sum / n : 0;
+    }
+
+    var SCALE = 1.62;          // world height of the portrait
+    var BULGE = 0.34;
+    var CX = 0.0, CY = 0.03;   // relief centre in uv space
+    var RX = 0.43, RY = 0.47;
+
+    function relief(u, v, l) {
+      var q = ((u - CX) / RX) * ((u - CX) / RX) + ((v - CY) / RY) * ((v - CY) / RY);
+      var dome = q < 1 ? Math.sqrt(1 - q) : 0;
+      return dome * BULGE + (l - 0.52) * 0.05;
+    }
+
+    var rng = mulberry32(0x5a17);
+    var step = Math.max(1, Math.sqrt(opaque / (budget * 0.86)));
+    var cap = Math.ceil(opaque / (step * step)) + 4096;
+    var B = new Builder(cap, rng);
+
+    var spacing = (SCALE / G) * step;
+    var acc = 0;
+    for (j = 0; j < G; j++) {
+      for (i = 0; i < G; i++) {
+        var id = j * G + i;
+        if (alpha[id] <= 0.5) continue;
+        acc += 1 / (step * step);
+        if (acc < 1) continue;
+        acc -= 1;
+
+        var u = i / G - 0.5;
+        var v = 0.5 - j / G;
+        var cv = cover(i, j);
+        var taper = Math.min(1, Math.max(0, (cv - 0.35) / 0.4));
+
+        var z = relief(u, v, lum[id]) * taper;
+        var e = 1 / G;
+        var nx = -(relief(u + e, v, lum[Math.min(G - 1, i + 1) + j * G]) -
+                   relief(u - e, v, lum[Math.max(0, i - 1) + j * G])) / (2 * e);
+        var ny = -(relief(u, v + e, lum[i + Math.max(0, j - 1) * G]) -
+                   relief(u, v - e, lum[i + Math.min(G - 1, j + 1) * G])) / (2 * e);
+        var nl = Math.hypot(nx, ny, 1);
+
+        var r = px[id * 4] / 255, g = px[id * 4 + 1] / 255, b = px[id * 4 + 2] / 255;
+        var jit = (rng() - 0.5) * spacing * 0.6;
+
+        B.surfel(
+          u * SCALE + jit, v * SCALE + (rng() - 0.5) * spacing * 0.6, z * SCALE,
+          nx / nl, ny / nl, 1 / nl,
+          spacing * (0.52 + rng() * 0.2), spacing * 0.16,
+          r, g, b, 0.96
+        );
+
+        // sparse shell behind, so the figure has depth from an angle
+        if (rng() < 0.16) {
+          B.surfel(
+            u * SCALE, v * SCALE, -z * SCALE * 0.62 - 0.01,
+            -nx / nl, -ny / nl, -1 / nl,
+            spacing * 1.5, spacing * 0.3,
+            r * 0.3, g * 0.3, b * 0.33, 0.9
+          );
+        }
+      }
+    }
+
+    return B.pack();
+  }
+
+  /* ---------------------------------------------------- .splat file input -- */
+
+  // Public captures run to millions of gaussians (the Mip-NeRF 360 scenes are
+  // 5-6M, ~180MB). Past a budget we keep a uniform sample rather than trying to
+  // hold the whole thing in a texture.
+  var MAX_LOADED = 900000;
+
+  function parseSplatFile(buffer) {
+    var ROW = 32;
+    var total = Math.floor(buffer.byteLength / ROW);
+    if (!total) return null;
+    var stride = Math.max(1, Math.ceil(total / MAX_LOADED));
+    var n = Math.floor(total / stride);
+    var f32 = new Float32Array(buffer);
+    var u8 = new Uint8Array(buffer);
+    var rng = mulberry32(7);
+    var B = new Builder(n + 1, rng);
+    var cx = 0, cy = 0, cz = 0, i, k;
+    for (i = 0; i < n; i++) {
+      k = i * stride;
+      cx += f32[k * 8 + 0]; cy += f32[k * 8 + 1]; cz += f32[k * 8 + 2];
+    }
+    cx /= n; cy /= n; cz /= n;
+
+    // Robust extent: the 96th percentile of sampled radii, so a handful of
+    // stray gaussians far from the scene do not shrink everything to a dot.
+    var radii = [];
+    for (var m = 0; m < n; m += Math.max(1, (n / 8192) | 0)) {
+      k = m * stride;
+      radii.push(Math.hypot(f32[k * 8] - cx, f32[k * 8 + 1] - cy, f32[k * 8 + 2] - cz));
+    }
+    radii.sort(function (a, b) { return a - b; });
+    var spread = radii.length ? radii[Math.min(radii.length - 1, Math.floor(radii.length * 0.96))] : 1;
+    var k = spread > 0 ? 1.0 / spread : 1;
+    for (var sIdx = 0; sIdx < n; sIdx++) {
+      var src = sIdx * stride;
+      var o = src * 8, bo = src * 32;
+      var qw = (u8[bo + 28] - 128) / 128, qx = (u8[bo + 29] - 128) / 128;
+      var qy = (u8[bo + 30] - 128) / 128, qz = (u8[bo + 31] - 128) / 128;
+      var ql = Math.hypot(qw, qx, qy, qz) || 1;
+      qw /= ql; qx /= ql; qy /= ql; qz /= ql;
+      // rotation matrix columns
+      var ax = 1 - 2 * (qy * qy + qz * qz), ay = 2 * (qx * qy + qw * qz), az = 2 * (qx * qz - qw * qy);
+      var bx = 2 * (qx * qy - qw * qz), by = 1 - 2 * (qx * qx + qz * qz), bz = 2 * (qy * qz + qw * qx);
+      var ccx = 2 * (qx * qz + qw * qy), ccy = 2 * (qy * qz - qw * qx), ccz = 1 - 2 * (qx * qx + qy * qy);
+      B.push(
+        (f32[o] - cx) * k, (f32[o + 1] - cy) * k, (f32[o + 2] - cz) * k,
+        ax, ay, az, bx, by, bz, ccx, ccy, ccz,
+        f32[o + 3] * k, f32[o + 4] * k, f32[o + 5] * k,
+        u8[bo + 24] / 255, u8[bo + 25] / 255, u8[bo + 26] / 255, u8[bo + 27] / 255
+      );
+    }
+    return B.pack();
+  }
+
+  /* ------------------------------------------------------------- shaders -- */
+
+  var VERT = [
+    '#version 300 es',
+    'precision highp float; precision highp int;',
+    'layout(location=0) in vec2 aCorner;',
+    'layout(location=1) in uint aIndex;',
+    'uniform sampler2D uData;',
+    'uniform mat4 uView;',
+    'uniform vec2 uFocal;',
+    'uniform vec2 uViewport;',
+    'uniform float uReveal;',
+    'uniform int uMode;',
+    'out vec4 vColor;',
+    'out vec2 vCorner;',
+    'void main() {',
+    '  int w = textureSize(uData, 0).x;',
+    '  int base = int(aIndex) * 4;',
+    '  ivec2 p0 = ivec2(base % w, base / w);',
+    '  vec4 d0 = texelFetch(uData, p0, 0);',
+    '  vec4 d1 = texelFetch(uData, p0 + ivec2(1,0), 0);',
+    '  vec4 d2 = texelFetch(uData, p0 + ivec2(2,0), 0);',
+    '  vec4 d3 = texelFetch(uData, p0 + ivec2(3,0), 0);',
+    '  float grow = clamp((uReveal - d1.w * 0.55) / 0.3, 0.0, 1.0);',
+    '  if (grow <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
+    '  vec3 cam = (uView * vec4(d0.xyz, 1.0)).xyz;',
+    '  float z = -cam.z;',
+    '  if (z < 0.15) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
+    '  mat3 Sig = mat3(d1.x, d1.y, d1.z,',
+    '                  d1.y, d2.x, d2.y,',
+    '                  d1.z, d2.y, d2.z);',
+    '  mat3 J = mat3(uFocal.x / z, 0.0, 0.0,',
+    '                0.0, uFocal.y / z, 0.0,',
+    '                uFocal.x * cam.x / (z * z), uFocal.y * cam.y / (z * z), 0.0);',
+    '  mat3 T = J * mat3(uView);',
+    '  mat3 C = T * Sig * transpose(T);',
+    '  float a = C[0][0] + 0.3, b = C[1][0], c = C[1][1] + 0.3;',
+    '  float mid = 0.5 * (a + c);',
+    '  float disc = sqrt(max(0.0, mid * mid - (a * c - b * b)));',
+    '  float l1 = mid + disc, l2 = max(mid - disc, 0.04);',
+    '  if (l1 <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
+    '  vec2 e1 = abs(b) < 1e-7 ? (a >= c ? vec2(1.0, 0.0) : vec2(0.0, 1.0))',
+    '                          : normalize(vec2(b, l1 - a));',
+    '  vec2 e2 = vec2(-e1.y, e1.x);',
+    '  float r1 = min(3.0 * sqrt(l1), 0.45 * uViewport.x) * grow;',
+    '  float r2 = min(3.0 * sqrt(l2), 0.45 * uViewport.x) * grow;',
+    '  if (uMode == 2) { r1 = min(r1, 2.4); r2 = min(r2, 2.4); }',
+    '  vec2 px = e1 * (aCorner.x * r1) + e2 * (aCorner.y * r2);',
+    '  vec2 ndc = vec2(2.0 * uFocal.x * cam.x / z / uViewport.x,',
+    '                  2.0 * uFocal.y * cam.y / z / uViewport.y);',
+    '  gl_Position = vec4(ndc + px * 2.0 / uViewport, 0.0, 1.0);',
+    '  vColor = vec4(d3.rgb, d0.w * grow);',
+    '  vCorner = aCorner;',
+    '}'
+  ].join('\n');
+
+  var FRAG = [
+    '#version 300 es',
+    'precision highp float; precision highp int;',
+    'in vec4 vColor;',
+    'in vec2 vCorner;',
+    'uniform int uMode;',
+    'out vec4 frag;',
+    'void main() {',
+    '  float r2 = dot(vCorner, vCorner);',
+    '  if (r2 > 1.0) discard;',
+    '  float a;',
+    '  if (uMode == 1) {',
+    '    float d = abs(sqrt(r2) - 0.3333);',          // ring at 1 sigma
+    '    a = min(1.0, vColor.a * 1.6) * smoothstep(0.05, 0.0, d);',
+    '  } else if (uMode == 2) {',
+    '    a = vColor.a * smoothstep(1.0, 0.25, sqrt(r2));',
+    '  } else {',
+    '    a = vColor.a * exp(-4.5 * r2);',
+    '  }',
+    '  if (a < 0.0025) discard;',
+    '  frag = vec4(vColor.rgb * a, a);',
+    '}'
+  ].join('\n');
+
+  var BG_VERT = [
+    '#version 300 es',
+    'layout(location=0) in vec2 aCorner;',
+    'out vec2 vUv;',
+    'void main() { vUv = aCorner * 0.5 + 0.5; gl_Position = vec4(aCorner, 0.0, 1.0); }'
+  ].join('\n');
+
+  var BG_FRAG = [
+    '#version 300 es',
+    'precision highp float;',
+    'in vec2 vUv;',
+    'uniform vec2 uAspect;',
+    'uniform float uTheme;',            // 0 = light, 1 = dark
+    'out vec4 frag;',
+    'void main() {',
+    '  vec2 p = (vUv - vec2(0.5, 0.46)) * uAspect;',
+    '  float d = length(p);',
+    '  vec3 lite = mix(vec3(0.976, 0.969, 0.957), vec3(0.906, 0.902, 0.890), smoothstep(0.05, 1.0, d));',
+    '  lite += vec3(0.022, 0.016, 0.004) * exp(-d * 2.1);',
+    '  lite -= vec3(0.010, 0.006, 0.000) * smoothstep(0.55, 0.0, vUv.y);',
+    '  vec3 dark = mix(vec3(0.098, 0.102, 0.113), vec3(0.055, 0.057, 0.064), smoothstep(0.05, 1.0, d));',
+    '  dark += vec3(0.030, 0.022, 0.014) * exp(-d * 2.1);',
+    '  frag = vec4(mix(lite, dark, uTheme), 1.0);',
+    '}'
+  ].join('\n');
+
+  function compile(src, type) {
+    var s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(s), src);
+      return null;
+    }
+    return s;
+  }
+
+  function program(vs, fs) {
+    var p = gl.createProgram();
+    var v = compile(vs, gl.VERTEX_SHADER), f = compile(fs, gl.FRAGMENT_SHADER);
+    if (!v || !f) return null;
+    gl.attachShader(p, v); gl.attachShader(p, f);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+      return null;
+    }
+    return p;
+  }
+
+  var prog = program(VERT, FRAG);
+  var bgProg = program(BG_VERT, BG_FRAG);
+  if (!prog || !bgProg) {
+    document.documentElement.classList.remove('has-webgl2');
+    document.documentElement.classList.add('no-webgl2');
+    return;
+  }
+
+  var U = {
+    data: gl.getUniformLocation(prog, 'uData'),
+    view: gl.getUniformLocation(prog, 'uView'),
+    focal: gl.getUniformLocation(prog, 'uFocal'),
+    viewport: gl.getUniformLocation(prog, 'uViewport'),
+    reveal: gl.getUniformLocation(prog, 'uReveal'),
+    mode: gl.getUniformLocation(prog, 'uMode')
+  };
+  var BGU = {
+    aspect: gl.getUniformLocation(bgProg, 'uAspect'),
+    theme: gl.getUniformLocation(bgProg, 'uTheme')
+  };
+
+  /* --------------------------------------------------------------- state -- */
+
+  var quad = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+
+  var idxBuf = gl.createBuffer();
+  var tex = gl.createTexture();
+
+  var vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, idxBuf);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 0, 0);
+  gl.vertexAttribDivisor(1, 1);
+  gl.bindVertexArray(null);
+
+  var bgVao = gl.createVertexArray();
+  gl.bindVertexArray(bgVao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.bindVertexArray(null);
+
+  var scene = null;
+  var order = null;
+  var counts = new Uint32Array(65536);
+  var starts = new Uint32Array(65536);
+  var depths = new Int32Array(0);
+  var mode = 0;
+  var revealStart = 0;
+  var themeTarget = document.documentElement.getAttribute('data-theme') === 'dark' ? 1 : 0;
+  var themeMix = themeTarget;
+
+  window.addEventListener('themechange', function (e) {
+    themeTarget = e.detail === 'dark' ? 1 : 0;
+    lastSortKey = null;
+  });
+
+  function uploadScene(s) {
+    scene = s;
+    order = new Uint32Array(s.count);
+    depths = new Int32Array(s.count);
+    for (var i = 0; i < s.count; i++) order[i] = i;
+
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, s.width, s.height, 0, gl.RGBA, gl.FLOAT, s.data);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, idxBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, order, gl.DYNAMIC_DRAW);
+
+    revealStart = performance.now();
+    if (hudCount) hudCount.textContent = formatCount(s.count);
+    lastSortKey = null;
+  }
+
+  // counting sort over quantized view depth, farthest first
+  var lastSortKey = null;
+  function sortByDepth(view) {
+    var n = scene.count, pos = scene.pos;
+    var v2 = view[2], v6 = view[6], v10 = view[10], v14 = view[14];
+    var key = (v2 * 1000 | 0) + ',' + (v6 * 1000 | 0) + ',' + (v10 * 1000 | 0) + ',' + (v14 * 100 | 0);
+    if (key === lastSortKey) return false;
+    lastSortKey = key;
+
+    var min = Infinity, max = -Infinity, i;
+    for (i = 0; i < n; i++) {
+      var d = v2 * pos[i * 3] + v6 * pos[i * 3 + 1] + v10 * pos[i * 3 + 2] + v14;
+      depths[i] = d * 4096 | 0;
+      if (depths[i] < min) min = depths[i];
+      if (depths[i] > max) max = depths[i];
+    }
+    var scale = max > min ? 65535 / (max - min) : 0;
+    counts.fill(0);
+    for (i = 0; i < n; i++) {
+      depths[i] = ((depths[i] - min) * scale) | 0;
+      counts[depths[i]]++;
+    }
+    var acc = 0;
+    for (i = 0; i < 65536; i++) { starts[i] = acc; acc += counts[i]; }
+    for (i = 0; i < n; i++) order[starts[depths[i]]++] = i;
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, idxBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, order);
+    return true;
+  }
+
+  /* --------------------------------------------------------------- camera */
+
+  var cam = {
+    az: 0, el: 0.05, dist: 2.3,
+    tAz: 0, tEl: 0.05, tDist: 2.3,
+    targetX: 0, targetY: 0
+  };
+  // A photo relief is only valid near-frontal, so the portrait sways instead
+  // of orbiting all the way around. A loaded capture gets free orbit.
+  var portraitMode = true;
+  var AZ_LIMIT = 0.7;
+  var autoRotate = true;
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var view = new Float32Array(16);
+
+  function clampAz(a) {
+    return portraitMode ? Math.max(-AZ_LIMIT, Math.min(AZ_LIMIT, a)) : a;
+  }
+  function clampEl(e) {
+    return portraitMode
+      ? Math.max(-0.32, Math.min(0.42, e))
+      : Math.max(-0.55, Math.min(1.22, e));
+  }
+
+  var dragging = false, lastX = 0, lastY = 0, pointerId = null;
+
+  canvas.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'touch') return;
+    dragging = true; pointerId = e.pointerId;
+    lastX = e.clientX; lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add('is-grabbing');
+    autoRotate = false;
+  });
+  canvas.addEventListener('pointermove', function (e) {
+    if (!dragging || e.pointerId !== pointerId) return;
+    cam.tAz = clampAz(cam.tAz - (e.clientX - lastX) * 0.0062);
+    cam.tEl = clampEl(cam.tEl + (e.clientY - lastY) * 0.0052);
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  function endDrag(e) {
+    if (e && pointerId !== null && e.pointerId !== pointerId) return;
+    dragging = false; pointerId = null;
+    canvas.classList.remove('is-grabbing');
+  }
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
+
+  // Scrolling over the hero must scroll the page. Zoom is ctrl/cmd + wheel,
+  // which is also what a trackpad pinch sends.
+  canvas.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    cam.tDist = Math.max(1.35, Math.min(5.2, cam.tDist * (1 + e.deltaY * 0.0016)));
+  }, { passive: false });
+
+  // Touch: horizontal drags orbit, vertical drags scroll the page.
+  var tStartX = 0, tStartY = 0, tMode = 0, tLastX = 0, tLastY = 0, pinch = 0;
+  canvas.addEventListener('touchstart', function (e) {
+    if (e.touches.length === 2) {
+      pinch = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY);
+      tMode = 2;
+      return;
+    }
+    tStartX = tLastX = e.touches[0].clientX;
+    tStartY = tLastY = e.touches[0].clientY;
+    tMode = 0;
+  }, { passive: true });
+
+  canvas.addEventListener('touchmove', function (e) {
+    if (tMode === 2 && e.touches.length === 2) {
+      var d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY);
+      if (pinch) cam.tDist = Math.max(1.35, Math.min(5.2, cam.tDist * pinch / d));
+      pinch = d;
+      e.preventDefault();
+      return;
+    }
+    var x = e.touches[0].clientX, y = e.touches[0].clientY;
+    if (tMode === 0) {
+      var dx = Math.abs(x - tStartX), dy = Math.abs(y - tStartY);
+      if (dx < 8 && dy < 8) { tLastX = x; tLastY = y; return; }
+      tMode = dx > dy * 1.15 ? 1 : 3;     // 1 = orbit, 3 = let the page scroll
+      if (tMode === 1) autoRotate = false;
+    }
+    if (tMode === 1) {
+      cam.tAz = clampAz(cam.tAz - (x - tLastX) * 0.0075);
+      cam.tEl = clampEl(cam.tEl + (y - tLastY) * 0.005);
+      e.preventDefault();
+    }
+    tLastX = x; tLastY = y;
+  }, { passive: false });
+
+  canvas.addEventListener('touchend', function () { tMode = 0; pinch = 0; }, { passive: true });
+
+  canvas.addEventListener('dblclick', function () {
+    autoRotate = !autoRotate;
+  });
+
+  /* ------------------------------------------------------------------ UI -- */
+
+  var hudCount = document.querySelector('[data-hud="count"]');
+  var hudFps = document.querySelector('[data-hud="fps"]');
+  var hudMode = document.querySelector('[data-hud="mode"]');
+  var MODE_NAMES = ['splats', 'ellipsoids', 'centers'];
+
+  function formatCount(n) {
+    return n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-splat-mode]'), function (btn) {
+    btn.addEventListener('click', function () {
+      mode = parseInt(btn.getAttribute('data-splat-mode'), 10) || 0;
+      Array.prototype.forEach.call(document.querySelectorAll('[data-splat-mode]'), function (b) {
+        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+      });
+      if (hudMode) hudMode.textContent = MODE_NAMES[mode];
+    });
+  });
+
+  // Drop a .splat capture straight onto the canvas.
+  var hero = canvas.closest('.hero') || canvas.parentNode;
+  ['dragenter', 'dragover'].forEach(function (t) {
+    hero.addEventListener(t, function (e) { e.preventDefault(); hero.classList.add('is-dropping'); });
+  });
+  ['dragleave', 'drop'].forEach(function (t) {
+    hero.addEventListener(t, function (e) { e.preventDefault(); hero.classList.remove('is-dropping'); });
+  });
+  hero.addEventListener('drop', function (e) {
+    var file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!file || !/\.splat$/i.test(file.name)) return;
+    file.arrayBuffer().then(function (buf) {
+      var s = parseSplatFile(buf);
+      if (s) {
+        portraitMode = false;
+        uploadScene(s);
+        cam.targetX = 0; cam.targetY = 0;
+        cam.tDist = 2.6; cam.tEl = 0.3;
+      }
+    });
+  });
+
+  /* ---------------------------------------------------------------- loop -- */
+
+  var FOV = 0.82;                      // vertical field of view, radians
+  var dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+  var W = 1, H = 1;
+
+  // Frame the subject from the canvas aspect, not from breakpoints: a narrow
+  // canvas has a narrow horizontal field, so the camera has to pull back.
+  // Wide screens push the subject right, clearing space for the headline;
+  // narrow ones centre it and lift it above the copy.
+  function framing() {
+    if (!portraitMode) return;
+    var r = canvas.getBoundingClientRect();
+    var w = r.width, h = Math.max(1, r.height);
+    var tanY = Math.tan(FOV * 0.5);
+    var tanX = tanY * (w / h);
+
+    var band = w >= 1000 ? 2 : w >= 780 ? 1 : 0;
+    var halfW = band === 2 ? 0.95 : 0.86;          // world half-width to show
+    var dist = Math.max(2.2, Math.min(5.0, halfW / Math.max(0.08, tanX)));
+    var ndcY = band === 2 ? 0.06 : band === 1 ? 0.2 : 0.46;
+
+    cam.targetX = band === 2 ? -0.52 : band === 1 ? -0.3 : 0;
+    cam.targetY = 0.08 - ndcY * dist * tanY;
+    cam.tDist = dist;
+  }
+
+  function resize() {
+    var r = canvas.getBoundingClientRect();
+    var w = Math.max(1, Math.round(r.width * dpr));
+    var h = Math.max(1, Math.round(r.height * dpr));
+    if (w !== W || h !== H) {
+      W = canvas.width = w; H = canvas.height = h;
+      framing();
+      lastSortKey = null;
+    }
+  }
+  window.addEventListener('resize', function () { resize(); framing(); });
+  window.addEventListener('orientationchange', function () { resize(); framing(); });
+
+  var visible = true;
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(function (entries) {
+      visible = entries[0].isIntersecting;
+    }, { rootMargin: '120px' }).observe(canvas);
+  }
+
+  var frames = 0, fpsClock = performance.now();
+  var prev = performance.now();
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    var dt = Math.min(0.05, (now - prev) / 1000);
+    prev = now;
+    if (!scene || !visible || document.hidden) return;
+
+    resize();
+
+    if (autoRotate && !reduceMotion && !dragging) {
+      if (portraitMode) {
+        cam.tAz = Math.sin(now * 0.000165) * 0.4;
+        cam.tEl = 0.05 + Math.sin(now * 0.000098) * 0.07;
+      } else {
+        cam.tAz += dt * 0.085;
+      }
+    }
+    var k = 1 - Math.pow(0.0025, dt);
+    cam.az += (cam.tAz - cam.az) * k;
+    cam.el += (cam.tEl - cam.el) * k;
+    cam.dist += (cam.tDist - cam.dist) * k;
+
+    var ce = Math.cos(cam.el), se = Math.sin(cam.el);
+    lookAt(view,
+      cam.targetX + Math.sin(cam.az) * ce * cam.dist,
+      cam.targetY + se * cam.dist,
+      Math.cos(cam.az) * ce * cam.dist,
+      cam.targetX, cam.targetY, 0);
+
+    sortByDepth(view);
+
+    var fy = 0.5 * H / Math.tan(FOV * 0.5);
+    var fx = fy;
+
+    gl.viewport(0, 0, W, H);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.BLEND);
+
+    gl.useProgram(bgProg);
+    gl.bindVertexArray(bgVao);
+    themeMix += (themeTarget - themeMix) * (1 - Math.pow(0.004, dt));
+    gl.uniform2f(BGU.aspect, Math.max(1, W / H), Math.max(1, H / W));
+    gl.uniform1f(BGU.theme, themeMix);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    gl.useProgram(prog);
+    gl.bindVertexArray(vao);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.uniform1i(U.data, 0);
+    gl.uniformMatrix4fv(U.view, false, view);
+    gl.uniform2f(U.focal, fx, fy);
+    gl.uniform2f(U.viewport, W, H);
+    gl.uniform1f(U.reveal, reduceMotion ? 1 : Math.min(1, (now - revealStart) / 1400));
+    gl.uniform1i(U.mode, mode);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
+    gl.bindVertexArray(null);
+
+    frames++;
+    if (now - fpsClock > 600) {
+      if (hudFps) hudFps.textContent = Math.round(frames * 1000 / (now - fpsClock)) + ' fps';
+      frames = 0; fpsClock = now;
+    }
+  }
+
+  /* --------------------------------------------------------------- start -- */
+
+  var narrow = Math.min(window.innerWidth, window.innerHeight) < 700;
+  var budget = narrow ? 34000 : 78000;
+
+  var params = new URLSearchParams(location.search);
+  var remote = params.get('splat');
+  var wantScene = params.get('scene');
+  var started = false;
+
+  function start(s, isPortrait) {
+    if (started) return;
+    started = true;
+    portraitMode = !!isPortrait;
+    framing();
+    cam.dist = cam.tDist;
+    uploadScene(s);
+    canvas.classList.add('is-ready');
+    requestAnimationFrame(frame);
+  }
+
+  function startIsland() {
+    cam.az = cam.tAz = -0.62;
+    cam.el = cam.tEl = 0.34;
+    cam.dist = cam.tDist = 2.75;
+    cam.targetY = 0.02;
+    start(buildWorld(budget), false);
+  }
+
+  function startPortrait() {
+    var img = new Image();
+    img.onload = function () {
+      var s;
+      try {
+        s = buildPortrait(img, budget);
+      } catch (err) {
+        startIsland();
+        return;
+      }
+      start(s, true);
+    };
+    img.onerror = startIsland;
+    img.src = 'images/ayush.png';
+  }
+
+  if (remote && /^https?:\/\//.test(remote)) {
+    if (hudCount) hudCount.textContent = '…';
+    fetch(remote)
+      .then(function (r) { return r.arrayBuffer(); })
+      .then(function (b) {
+        var s = parseSplatFile(b);
+        if (s) start(s, false);
+        else startPortrait();
+      })
+      .catch(startPortrait);
+  } else if (wantScene === 'island') {
+    startIsland();
+  } else {
+    startPortrait();
+  }
+})();
