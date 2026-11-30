@@ -8,14 +8,14 @@
     <meta name="author" content="Ayush Saraf" />
     <meta
       name="description"
-      content="Ayush Saraf — Staff Software Engineer at Meta Reality Labs and tech lead for Meta Horizon Hyperscape. Gaussian splatting, neural rendering, 3D world generation."
+      content="Ayush Saraf works on spatial intelligence — giving machines the ability to see, reconstruct, generate and reason about the physical world. Staff Software Engineer at Meta Reality Labs and tech lead for Meta Horizon Hyperscape."
     />
 
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Ayush Saraf" />
     <meta
       property="og:description"
-      content="Tech lead for Meta Horizon Hyperscape. Gaussian splatting, neural rendering, 3D world generation."
+      content="Spatial intelligence — machines that see, reconstruct, generate and reason about the physical world. Tech lead for Meta Horizon Hyperscape."
     />
     <meta property="og:url" content="https://www.ayushsaraf.com/" />
     <meta property="og:image" content="https://www.ayushsaraf.com/images/ayush.png" />
@@ -54,8 +54,10 @@
         <a class="nav-name" href="#top">Ayush Saraf</a>
         <nav aria-label="Sections">
           <a href="#hyperscape">Hyperscape</a>
+          <a href="#perspective" class="nav-hide">Video models</a>
+          <a href="#playable" class="nav-hide">Playable</a>
           <a href="#research">Research</a>
-          <a href="#making" class="nav-hide">Making</a>
+          <a href="#making" class="nav-hide">Agents</a>
           <a href="#about">About</a>
         </nav>
         <button class="theme-btn" type="button" id="theme-btn" aria-label="Switch colour theme">
@@ -78,7 +80,7 @@
       <a href="#perspective" data-rail="perspective">Video models</a>
       <a href="#playable" data-rail="playable">Playable</a>
       <a href="#research" data-rail="research">Research</a>
-      <a href="#making" data-rail="making">Making</a>
+      <a href="#making" data-rail="making">Agents</a>
       <a href="#about" data-rail="about">About</a>
     </nav>
 
@@ -99,8 +101,8 @@
         <p class="hero-eyebrow label"><i aria-hidden="true"></i>Meta Reality Labs · New York</p>
         <h1>Ayush Saraf</h1>
         <p class="hero-lede">
-          I work on <strong>spatial intelligence</strong> — giving machines a <strong>3D</strong> understanding of
-          the world, and the means to generate new ones.
+          I work on <strong>spatial intelligence</strong> — giving machines the ability to see, reconstruct,
+          generate and reason about the <strong>physical world</strong>.
         </p>
       </div>
 
@@ -119,9 +121,9 @@
       <section class="sec" id="hyperscape">
         <div class="wrap">
           <div class="sec-head up">
-            <p class="label">01 — Shipped</p>
+            <p class="label">01</p>
             <h2>Hyperscape</h2>
-            <p>Scan a room with a Quest. Minutes later, walk through it in VR — rendered as 3D Gaussians.</p>
+            <p>Scan a room with a Quest, then walk through it in VR — rendered as 3D Gaussians.</p>
           </div>
 
           <div class="feature">
@@ -138,8 +140,8 @@
                 >
               </h3>
               <p>
-                Launched at Meta Connect, September 2025. I led it from the first prototype: the Gaussian splatting
-                pipeline, the capture tooling, and the research infrastructure underneath.
+                Launched at Meta Connect, September 2025. I have been its tech lead from the first prototype: the
+                Gaussian splatting pipeline, the capture tooling, and the research infrastructure underneath.
               </p>
               <span class="label">Coverage</span>
               <div class="press">
@@ -189,7 +191,7 @@
       <section class="sec" id="perspective">
         <div class="wrap">
           <div class="sec-head up">
-            <p class="label">02 — In the works</p>
+            <p class="label">02</p>
             <h2>Camera-Conditioned Video Models</h2>
             <p>Hand the model a camera path and it returns video that obeys it.</p>
           </div>
@@ -224,20 +226,20 @@
                 </a>
               </div>
               <p class="strip-note">
-                Samples from the model ·
+                Samples from the model, via
                 <a class="link" href="https://ethanweber.me/#multi-perspective-generative-model">Ethan Weber</a>
               </p>
             </div>
 
             <p class="big-note">
-              One flexible model covering a dozen view-synthesis problems that each used to need their own.
+              One flexible model covering view-synthesis problems that each used to need a model of their own.
             </p>
 
             <div>
               <p>
                 Built at Meta Reality Labs with
-                <a class="link" href="https://ethanweber.me/">Ethan Weber</a>, who tech-led it. Hand it a camera path,
-                a few mixed view prompts or a dense capture, and it returns video that obeys them. Still unpublished.
+                <a class="link" href="https://ethanweber.me/">Ethan Weber</a>, who tech-led it. One model handling
+                tasks that each used to need their own. Still unpublished.
               </p>
               <p>
                 It is the direct predecessor of
@@ -284,7 +286,7 @@
       <section class="sec" id="playable">
         <div class="wrap">
           <div class="sec-head up">
-            <p class="label">03 — Playable</p>
+            <p class="label">03</p>
             <h2>tiny-world-model</h2>
             <p>Three games, each played inside its own diffusion model. No engine underneath.</p>
           </div>
@@ -461,6 +463,7 @@
                     <div>
                       <p class="authors">Gao, <b>Saraf</b>, Kopf, Huang</p>
                       <p class="work-links"><a href="https://free-view-video.github.io/">Project</a>
+                    <a href="https://openaccess.thecvf.com/content/ICCV2021/html/Gao_Dynamic_View_Synthesis_From_Dynamic_Monocular_Video_ICCV_2021_paper.html">Paper</a>
                     <a href="https://github.com/gaochen315/DynamicNeRF">Code</a></p>
                     </div>
                   </div>
@@ -476,7 +479,8 @@
                   <div class="paper-more">
                     <div>
                       <p class="authors">Zhuang, Demandolx, <b>Saraf</b>, Rong, Kim, Huang</p>
-                      <p class="work-links"><a href="https://arxiv.org/abs/2210.05828">Paper</a></p>
+                      <p class="work-links"><a href="https://www.bmvc2021-virtualconference.com/conference/papers/paper_0766.html">Project</a>
+                    <a href="https://arxiv.org/abs/2210.05828">Paper</a></p>
                     </div>
                   </div>
                 </div>
@@ -534,7 +538,7 @@
       <section class="sec" id="making">
         <div class="wrap">
           <div class="sec-head up">
-            <p class="label">05 — Making</p>
+            <p class="label">05</p>
             <h2>Personal agents</h2>
             <p>Apps built to be used with an agent, not clicked through.</p>
           </div>
@@ -590,7 +594,7 @@
       <section class="sec" id="about">
         <div class="wrap">
           <div class="sec-head up">
-            <p class="label">06 — About</p>
+            <p class="label">06</p>
             <h2>Hello</h2>
           </div>
 
@@ -598,8 +602,8 @@
             <div class="about-text up">
               <p>
                 I'm a Staff Software Engineer at <a class="link" href="https://about.meta.com/realitylabs/">Meta Reality Labs</a>
-                in New York. For a decade I've worked on getting reconstruction research out of papers and into
-                products — 3D photos, video completion, radiance fields, and now Gaussian splats on a headset.
+                in New York. I work on getting reconstruction research out of papers and into products — 3D photos,
+                video completion, radiance fields, and now Gaussian splats on a headset.
               </p>
               <p>
                 The portrait above is real 3D Gaussian splatting — one gaussian per pixel of a photo, lifted onto a

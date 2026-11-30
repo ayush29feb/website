@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-30 - Copy audit
+
+- Bio: "I work on spatial intelligence - giving machines the ability to see,
+  reconstruct, generate and reason about the physical world." Meta and
+  Open Graph descriptions follow it.
+- Removed claims I could not source: "a dozen" view-synthesis problems,
+  "minutes later" for a Hyperscape capture, and "for a decade" in the bio.
+- Hyperscape now says "I have been its tech lead" rather than "I led it".
+- The camera-conditioned model no longer borrows AVM's task list to describe
+  itself, and no longer repeats the section's own subtitle.
+- Restored two links lost in the gallery rebuild: the Dynamic View Synthesis
+  paper and the AMICO project page.
+- Section labels are numbers only; nav, side rail and headings now agree
+  (Making -> Agents, plus the two missing nav entries).
+
 ## 2026-11-30 - Rebuild: splat hero, light-first design
 
 ### Overview
