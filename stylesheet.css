@@ -1528,22 +1528,22 @@ button.play-cta:hover { background: rgba(10, 10, 10, 0.9); }
 
 /* -------------------------------------------------------- kite & wind -- */
 
-/* A fixed canvas behind everything (z-index -1 in the root stacking context,
-   above the page background): text, media and the hero always paint over it. */
+/* A fixed canvas over the hero's background but under all text and media:
+   it sits at z-index 1, above the splat canvas (z auto), and the hero copy,
+   main and the footer are lifted to z-index 2 over it. */
 .windfield {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: -1;
+  z-index: 1;
   pointer-events: none;
 }
 
-.windfield-measure {
-  position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
+main,
+.foot {
+  position: relative;
+  z-index: 2;
 }
 
 @media print {

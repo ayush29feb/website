@@ -145,21 +145,25 @@ GL background.
   to the hero). `m` opens it, `0`–`5` jump,
   arrows move, `esc` closes. Taps on it, and on any control over the hero, never blast the splats
   (`offCloud()` in `js/splats.js`). Adding a section means adding a row there too.
-- Behind the page, the **kite & wind** canvas (`.windfield`, `js/site.js`) is fixed at
-  `z-index: -1`.
-  - A dashed stream meanders down the margins, with a stop beside each section and a loop on every
-    other leg. It crosses the page only in the whitespace below a section's content.
-  - A kiteboarder rides it as you scroll, drawn from real kiting:
-    - The kite is a C-arc (a leading-edge tube, canopy and struts) on four lines, 40–70° up and
-      ahead of the rider.
-    - The rider is hooked in at the waist and leans back, with spray off the board's tail.
-    - Near an edge the rider faces into the page; mid-crossing they ride the way they cross, with
-      the kite going overhead to change direction.
-  - Gusts blow in directions that vary down the page (`windAng`). The kite sits on a spring: a
-    gust passing close shoves and rolls it, and loads the lines (less sag).
-  - On phones the kite is drawn at 60% so it reads behind text.
-  - The route is rebuilt from section geometry on resize, load and font load. Only on-screen
-    samples are drawn each frame. Under reduced motion it is static and redrawn on scroll.
+- Behind the page, the **kite & wind** canvas (`.windfield`, `js/site.js`) shows a downwinder from
+  above.
+  - The page is a channel through marshland, and the wind blows down it. The banks are faint
+    shorelines with map-style marsh tufts and the odd pool. They keep to the margins, so content
+    sits in open water.
+  - A kiteboarder starts right under the nav and carves S-turns down the channel as you scroll. They
+    are always on screen, settling a third of the way down the viewport.
+  - The kite flies small and well ahead downwind on four lines, out to one side of the wind window.
+    It crosses over only when the rider commits to the next turn. Its shadow falls on the water.
+  - Behind the board the wake is a foam band (a wash, broken edges, ribs and flecks) that widens
+    and fades.
+  - Gusts drift down the channel at angles that vary down the page (`windAng`). One that passes
+    near the kite shoves and rolls it on a spring.
+  - Everything is a pure function of page y (`center`, `halfW`, `bank`, `riderX`), so nothing is
+    precomputed, only what is on screen is drawn, and scrolling up retraces the run.
+  - Layering: the canvas is fixed at `z-index: 1`, above the hero's opaque GL background, and the
+    hero copy, `main` and `.foot` sit at `z-index: 2` over it. Keep any new top-level content
+    above it too.
+  - Under reduced motion it is static and redrawn on scroll.
 - Layout is a 12-column grid used asymmetrically (section label in columns 1–3, content from 4).
   Avoid uniform card grids; mix spans.
 

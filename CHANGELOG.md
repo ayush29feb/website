@@ -7,12 +7,13 @@
 - The menu opens with About (`00`), which goes back to the top. Keys `0`–`5` jump.
 - On the web the figure sits beside the name again; only phones stack the hero. On phones the copy
   overlaps the figure a little, with a scrim and a soft halo for contrast.
-- New background: a kiteboarder rides a wind stream down the page as you scroll.
-  - The kite is a C-shaped LEI kite on four lines, and the rider leans back against it, throwing
-    spray.
-  - Gusts blow in from different angles in different parts of the page, and the kite gets shoved
-    and rolled when one passes.
-  - The stream meanders, with a stop beside each section.
+- New background: a downwinder, seen from above.
+  - The page is a channel winding through faint marshland.
+  - A kiteboarder starts at the very top and carves S-turns down it as you scroll, always on
+    screen.
+  - The kite flies ahead downwind on four lines, and the wake is a foam band that fades behind
+    them.
+  - Gusts drift down the channel and nudge the kite.
 
 ## 2026-12-01 - Responsive pass and a section menu
 

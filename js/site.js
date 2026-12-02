@@ -224,327 +224,342 @@
 
   /* ---------------------------------------------------------- kite & wind */
 
-  // Behind the page, the wind blows: a stream runs down the margins (with a
-  // stop beside each section and a kite loop on every other leg) and gusts
-  // drift across. A kite flies the stream as you scroll, towing a tiny rider,
-  // and inks the stream where it has been. Everything is drawn on one fixed
-  // canvas in viewport space, so only what is on screen is ever drawn.
-  var main = document.getElementById('main');
-  var sections = main ? [].slice.call(main.querySelectorAll('section.sec')) : [];
+  // A downwinder, seen from above. The page is a channel winding through
+  // marshland, and the wind blows down it. A kiteboarder starts at the very
+  // top and carves S-turns down the channel as you scroll, the kite flying
+  // small and far ahead of them downwind, leaving a foam wake that widens and
+  // fades behind. The marsh banks keep to the margins: faint shorelines and
+  // map-style marsh tufts. Gusts drift down the channel at angles that vary
+  // down the page, and one that passes near the kite shoves it. Everything is
+  // a pure function of page position, drawn on one fixed canvas, so only what
+  // is on screen is drawn and scrolling back up retraces the run.
   var cv = document.createElement('canvas');
   var ctx = cv.getContext && cv.getContext('2d');
-  if (main && sections.length && ctx) {
-    var NS = 'http://www.w3.org/2000/svg';
+  if (ctx) {
     cv.className = 'windfield';
     cv.setAttribute('aria-hidden', 'true');
     document.body.insertBefore(cv, document.body.firstChild);
 
-    // a path to measure the route with (geometry needs it in the document)
-    var meas = document.createElementNS(NS, 'svg');
-    meas.setAttribute('class', 'windfield-measure');
-    meas.setAttribute('aria-hidden', 'true');
-    var route = document.createElementNS(NS, 'path');
-    meas.appendChild(route);
-    document.body.appendChild(meas);
-
-    var STEP = 4;                         // route samples every STEP px
-    var xs = [], ys = [], wy = [], wl = [], stopsXY = [], total = 0, narrow = false;
-    var cur = 0, target = 0, W = 0, H = 0, dpr = 1;
-    var col = {};
+    var TAU = Math.PI * 2;
+    var W = 0, H = 0, dpr = 1, narrow = false, margin = 22, heroH = 0, navH = 64;
+    var col = {}, dark = false;
+    var clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+    var hash = function (n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
     var readColors = function () {
       var cs = getComputedStyle(root);
-      col.accent = cs.getPropertyValue('--accent').trim() || '#b2603c';
+      col.accent = cs.getPropertyValue('--accent').trim() || '#a65634';
       col.ink = cs.getPropertyValue('--ink').trim() || '#17191c';
-      col.mute = cs.getPropertyValue('--ink-mute').trim() || '#8d9298';
-      col.bg = cs.getPropertyValue('--bg').trim() || '#f7f6f3';
-    };
-
-    var build = function () {
-      var w = main.clientWidth, h = main.offsetHeight;
-      narrow = w < 700;
-      var wrapW = Math.min(w, 1180);
-      var gutter = parseFloat(getComputedStyle(document.querySelector('.wrap')).paddingLeft) || 22;
-      var margin = (w - wrapW) / 2 + gutter;
-      var lx = Math.max(10, margin * 0.45), rx = w - lx;
-      var r = Math.max(18, Math.min(42, margin * 0.34));
-      var mainTop = main.getBoundingClientRect().top + window.scrollY;
-      var f = function (n) { return n.toFixed(1); };
-
-      var pts = [{ x: lx, y: 0 }];
-      var ends = [];                       // where each section's content stops
-      sections.forEach(function (sec, i) {
-        var label = sec.querySelector('.sec-head') || sec;
-        pts.push({ x: i % 2 ? rx : lx, y: label.getBoundingClientRect().top + window.scrollY - mainTop + 14 });
-        ends.push(sec.getBoundingClientRect().bottom + window.scrollY - mainTop - (parseFloat(getComputedStyle(sec).paddingBottom) || 0));
-      });
-      pts.push({ x: w * 0.5, y: h - 8 });
-
-      var d = 'M' + f(pts[0].x) + ' ' + f(pts[0].y);
-      var lens = [0];
-      for (var i = 1; i < pts.length; i++) {
-        var a = pts[i - 1], b = pts[i];
-        var dy = b.y - a.y;
-        // cross the page only in the whitespace between sections
-        var prevEnd = i >= 2 ? ends[i - 2] + 10 : a.y + dy * 0.45;
-        var cross = Math.max(a.y + 20, Math.min(b.y - 40, prevEnd));
-        var hh = b.y - cross;
-        if (i > 1 && cross - a.y > 4 * r + 80) {
-          if (i % 2 === 0 && i < pts.length - 1) {                 // a kite loop, out into the page
-            var ly = a.y + (cross - a.y) * 0.5;
-            var s = a.x < w / 2 ? 1 : -1, sw = s > 0 ? 0 : 1;
-            d += ' L' + f(a.x) + ' ' + f(ly);
-            d += ' A' + r + ' ' + r + ' 0 0 ' + sw + ' ' + f(a.x + 2 * s * r) + ' ' + f(ly);
-            d += ' A' + r + ' ' + r + ' 0 0 ' + sw + ' ' + f(a.x) + ' ' + f(ly);
-          }
-          d += ' L' + f(a.x) + ' ' + f(cross);
-          d += ' C' + f(a.x) + ' ' + f(cross + hh * 0.55) + ' ' + f(b.x) + ' ' + f(b.y - hh * 0.55) + ' ' + f(b.x) + ' ' + f(b.y);
-        } else {
-          d += ' C' + f(a.x) + ' ' + f(a.y + dy * 0.5) + ' ' + f(b.x) + ' ' + f(b.y - dy * 0.5) + ' ' + f(b.x) + ' ' + f(b.y);
-        }
-        route.setAttribute('d', d);
-        lens.push(route.getTotalLength());
-      }
-      total = lens[lens.length - 1];
-      xs = []; ys = [];
-      for (var at = 0; at <= total; at += STEP) {
-        var p = route.getPointAtLength(at);
-        xs.push(p.x); ys.push(p.y);
-      }
-      // let the stream meander a little, square to its run, but come back
-      // exactly onto each stop
-      var A = narrow ? 5 : Math.max(6, Math.min(26, lx * 0.5));
-      var ox = xs.slice(), oy = ys.slice();
-      for (var j = 0; j < xs.length; j++) {
-        var L = j * STEP, dmin = Infinity;
-        for (var q = 0; q < lens.length; q++) dmin = Math.min(dmin, Math.abs(L - lens[q]));
-        var e = Math.min(1, dmin / 140), taper = e * e * (3 - 2 * e);
-        var j0 = Math.max(0, j - 3), j1 = Math.min(xs.length - 1, j + 3);
-        var tx = ox[j1] - ox[j0], ty = oy[j1] - oy[j0], tl = Math.sqrt(tx * tx + ty * ty) || 1;
-        var off = A * taper * (0.55 * Math.sin(L * 0.009 + 0.7) + 0.3 * Math.sin(L * 0.023 + 2.1) + 0.15 * Math.sin(L * 0.051));
-        xs[j] = ox[j] - ty / tl * off;
-        ys[j] = oy[j] + tx / tl * off;
-      }
-      wy = pts.map(function (p) { return p.y; });
-      wl = lens;
-      stopsXY = pts.slice(1, -1);
-      aim();
-      cur = target;
-    };
-
-    var aim = function () {
-      var y = window.innerHeight * 0.62 - main.getBoundingClientRect().top;
-      if (!wy.length || y <= wy[0]) { target = 0; return; }
-      for (var i = 1; i < wy.length; i++) {
-        if (y < wy[i]) {
-          target = wl[i - 1] + (y - wy[i - 1]) / Math.max(1, wy[i] - wy[i - 1]) * (wl[i] - wl[i - 1]);
-          return;
-        }
-      }
-      target = total;
-    };
-
-    // position and heading at a distance along the route
-    var at = function (L) {
-      var n = xs.length;
-      if (!n) return { x: 0, y: 0, a: 0 };
-      var k = Math.max(0, Math.min(n - 1, L / STEP));
-      var i = Math.min(n - 2, Math.floor(k)), t = k - i;
-      if (n < 2) return { x: xs[0], y: ys[0], a: Math.PI / 2 };
-      var i0 = Math.max(0, i - 2), i1 = Math.min(n - 1, i + 3);
-      return {
-        x: xs[i] + (xs[i + 1] - xs[i]) * t,
-        y: ys[i] + (ys[i + 1] - ys[i]) * t,
-        a: Math.atan2(ys[i1] - ys[i0], xs[i1] - xs[i0])
-      };
+      col.mute = cs.getPropertyValue('--ink-mute').trim() || '#6c7178';
+      dark = root.getAttribute('data-theme') === 'dark';
+      col.shadow = dark ? '#000000' : col.ink;
     };
 
     var resize = function () {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       W = window.innerWidth; H = window.innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      narrow = W < 700;
+      var wrap = document.querySelector('.wrap');
+      var gutter = wrap ? parseFloat(getComputedStyle(wrap).paddingLeft) || 22 : 22;
+      margin = (W - Math.min(W, 1180)) / 2 + gutter;
+      var hero = document.querySelector('.hero'), nav = document.getElementById('nav');
+      heroH = hero ? hero.offsetHeight : H;
+      navH = nav ? nav.offsetHeight : 64;
     };
 
-    // gusts: thin wavy streaks blowing left to right
-    var gusts = [];
-    // the wind's direction drifts with where you are on the page, and slowly
-    // over time, so different parts of the page blow a little differently
-    var windAng = function (pageY) {
-      return 0.32 * Math.sin(pageY * 0.0019 + clock * 0.11) + 0.14 * Math.sin(pageY * 0.0061 - clock * 0.23);
+    // ---- the channel, as functions of page y ----
+    var center = function (py) {
+      var A = narrow ? 8 : Math.min(60, W * 0.04);
+      return W / 2 + A * (0.7 * Math.sin(py / 1900 * TAU + 0.6) + 0.3 * Math.sin(py / 830 * TAU + 2.2));
     };
+    var halfW = function (py) {     // the banks wander in and out of the margins
+      var base = W / 2 - margin + (narrow ? 4 : 26);
+      var A = narrow ? 7 : Math.min(46, margin * 0.35);
+      return base + A * (0.6 * Math.sin(py / 1300 * TAU + 1.1) + 0.4 * Math.sin(py / 520 * TAU + 0.3));
+    };
+    var bank = function (py, s) {   // s = -1 left, +1 right; a little ragged
+      return center(py) + s * (halfW(py) + 4 * Math.sin(py * 0.031 + s) + 2.5 * Math.sin(py * 0.083 + 2 * s));
+    };
+    var carve = function (py) {
+      return 0.82 * Math.sin(py / 1250 * TAU - 1.9) + 0.18 * Math.sin(py / 540 * TAU + 0.9);
+    };
+    var riderX = function (py) {
+      var room = Math.max(20, halfW(py) - (narrow ? 64 : 120));
+      return center(py) + room * 0.85 * carve(py);
+    };
+    // the wind's direction (radians off straight down the page)
+    var windAng = function (py) {
+      return 0.26 * Math.sin(py * 0.0017 + clock * 0.11) + 0.1 * Math.sin(py * 0.0057 - clock * 0.23);
+    };
+
+    // ---- gusts: thin wavy streaks drifting down the channel ----
+    var gusts = [];
     var spawn = function (g, anywhere) {
-      g.len = 60 + Math.random() * 160;
-      g.x = anywhere ? Math.random() * W : -g.len - Math.random() * W * 0.5;
-      g.y = Math.random() * H;
-      var an = windAng(g.y + window.scrollY) + (Math.random() - 0.5) * 0.16;
-      g.dx = Math.cos(an); g.dy = Math.sin(an);
-      g.v = 40 + Math.random() * 70;          // px per second
-      g.amp = 2 + Math.random() * 5;
-      g.k = 0.02 + Math.random() * 0.025;
-      g.ph = Math.random() * 6.28;
-      g.a = 0.1 + Math.random() * 0.16;
+      g.len = 50 + Math.random() * 120;
+      g.x = Math.random() * W;
+      g.y = anywhere ? Math.random() * H : -g.len - Math.random() * H * 0.4;
+      var an = windAng(g.y + window.scrollY) + (Math.random() - 0.5) * 0.14;
+      g.dx = Math.sin(an); g.dy = Math.cos(an);
+      g.v = 36 + Math.random() * 60;
+      g.amp = 1.5 + Math.random() * 4;
+      g.k = 0.025 + Math.random() * 0.025;
+      g.ph = Math.random() * TAU;
+      g.a = 0.05 + Math.random() * 0.08;
       return g;
     };
-    var gustCount = function () { return Math.round(Math.min(18, Math.max(7, W / 90))); };
+    var gustCount = function () { return Math.round(clamp(W / 120, 5, 13)); };
 
-    var gust = 0, lastY = window.scrollY, lastT = performance.now(), clock = 0, side = 1;
-    var ko = 0, kv = 0, roll = 0, rv = 0, kprev = null;   // the kite's spring
-
-    var drawStream = function (oy, i0, i1, color, alpha, flow) {
-      if (i1 <= i0) return;
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.6;
-      ctx.lineCap = 'round';
-      ctx.setLineDash([16, 12, 2, 12]);
-      ctx.lineDashOffset = i0 * STEP - flow;   // same phase wherever we start
+    // ---- the kite, from above: LE tube toward the rider, canopy downwind ----
+    var KS = 12;                                    // half span
+    var le = function (u) { return -5 * u * u; };   // wingtips curl back toward the rider
+    var chord = function (u) { return 9.5 * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(u), 4))); };
+    var kitePath = function () {
+      var N = 20, i, u;
       ctx.beginPath();
-      ctx.moveTo(xs[i0], ys[i0] + oy);
-      for (var i = i0 + 1; i <= i1; i++) ctx.lineTo(xs[i], ys[i] + oy);
-      ctx.stroke();
-      ctx.restore();
+      for (i = 0; i <= N; i++) { u = -1 + 2 * i / N; i ? ctx.lineTo(u * KS, le(u)) : ctx.moveTo(u * KS, le(u)); }
+      for (i = N; i >= 0; i--) { u = -1 + 2 * i / N; ctx.lineTo(u * KS, le(u) + chord(u)); }
+      ctx.closePath();
     };
-
-    // The kite, seen from behind: a deep C-shaped arc. A thick leading-edge
-    // tube on the outside, the canopy inside it, ribs (struts) across, and
-    // the wingtips curling down toward the rider. Drawn in its own frame,
-    // with "up" (away from the rider) along -y, then rotated by phi.
-    var KR = 28, KC = 10, KTH = 1.2;       // arc radius, centre (0, KC), half sweep
-    var kpt = function (u, inset) {        // u in [-1, 1] along the span
-      var al = u * KTH, rr = KR - inset;
-      return { x: Math.sin(al) * rr, y: KC - Math.cos(al) * rr };
+    // local kite frame: +y away from the rider along the lines, +x across
+    var kiteFrame = function (K, ang, size) {
+      var ky = { x: Math.sin(ang), y: Math.cos(ang) }, kx = { x: Math.cos(ang), y: -Math.sin(ang) };
+      return function (x, y) { return { x: K.x + size * (x * kx.x + y * ky.x), y: K.y + size * (x * kx.y + y * ky.y) }; };
     };
-    var depth = function (u) { return 7.5 * (1 - 0.6 * u * u); };
-    var toScreen = function (k, phi, size, p) {
-      var c = Math.cos(phi), s = Math.sin(phi);
-      return { x: k.x + size * (p.x * c - p.y * s), y: k.y + size * (p.x * s + p.y * c) };
+    var setFrame = function (K, ang, size) {
+      var c = Math.cos(ang), s = Math.sin(ang);
+      ctx.setTransform(dpr * c * size, -dpr * s * size, dpr * s * size, dpr * c * size, dpr * K.x, dpr * K.y);
     };
-    var drawKite = function (k, phi, size) {
-      var u, p, N = 24, soft = narrow ? 0.6 : 1;   // on phones it flies over text
-      ctx.save();
-      ctx.translate(k.x, k.y);
-      ctx.rotate(phi);
-      ctx.scale(size, size);
+    var drawKite = function (K, ang, size, fade) {
+      setFrame(K, ang, size);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      // canopy
-      ctx.beginPath();
-      for (var i = 0; i <= N; i++) { u = -1 + 2 * i / N; p = kpt(u, 0); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
-      for (i = N; i >= 0; i--) { u = -1 + 2 * i / N; p = kpt(u, depth(u)); ctx.lineTo(p.x, p.y); }
-      ctx.closePath();
+      kitePath();
       ctx.fillStyle = col.accent;
-      ctx.globalAlpha = 0.95 * soft;
+      ctx.globalAlpha = 0.8 * fade;
       ctx.fill();
-      // a lighter panel along the trailing edge
-      ctx.beginPath();
-      for (i = 0; i <= N; i++) { u = -1 + 2 * i / N; p = kpt(u, depth(u) * 0.55); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
-      for (i = N; i >= 0; i--) { u = -1 + 2 * i / N; p = kpt(u, depth(u)); ctx.lineTo(p.x, p.y); }
-      ctx.closePath();
-      ctx.fillStyle = col.bg;
-      ctx.globalAlpha = 0.28 * soft;
-      ctx.fill();
-      // struts
       ctx.strokeStyle = col.ink;
-      ctx.lineWidth = 1;
-      ctx.globalAlpha = 0.5 * soft;
+      ctx.lineWidth = 0.7;
+      ctx.globalAlpha = 0.45 * fade;
       ctx.beginPath();
-      [-0.66, -0.33, 0, 0.33, 0.66].forEach(function (v) {
-        var a = kpt(v, 0), b = kpt(v, depth(v) - 0.4);
-        ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      [-0.66, -0.33, 0, 0.33, 0.66].forEach(function (u) {
+        ctx.moveTo(u * KS, le(u)); ctx.lineTo(u * KS, le(u) + chord(u) * 0.86);
       });
       ctx.stroke();
-      // trailing edge
-      ctx.lineWidth = 0.8;
-      ctx.globalAlpha = 0.4 * soft;
+      ctx.lineWidth = 1.9;
+      ctx.globalAlpha = 0.85 * fade;
       ctx.beginPath();
-      for (i = 0; i <= N; i++) { u = -1 + 2 * i / N; p = kpt(u, depth(u)); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
+      for (var i = 0; i <= 20; i++) { var u = -1 + i / 10; i ? ctx.lineTo(u * KS, le(u)) : ctx.moveTo(u * KS, le(u)); }
       ctx.stroke();
-      // leading-edge tube
-      ctx.lineWidth = 3.2;
-      ctx.globalAlpha = 0.92 * soft;
-      ctx.beginPath();
-      for (i = 0; i <= N; i++) { u = -1 + 2 * i / N; p = kpt(u, 0); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    // spray off the board's tail
-    var spray = [];
-    var bone = function (a, b, len, fwd) {   // the knee/elbow between a and b
-      var vx = b.x - a.x, vy = b.y - a.y, d = Math.sqrt(vx * vx + vy * vy) || 1;
-      var h = Math.sqrt(Math.max(0, len * len - d * d / 4));
-      return { x: (a.x + b.x) / 2 + vy / d * h * fwd, y: (a.y + b.y) / 2 - vx / d * h * fwd };
-    };
-
-    // The rider, side on: hooked in at the waist, hanging back against the
-    // kite with knees bent, front hand on the bar, back arm trailing toward
-    // the water. dir is the way they ride (+1 right), lean in [0, 1].
-    var drawRider = function (r, dir, lean, barC, n, size) {
-      var L = function (x, y) { return { x: r.x + dir * x * size, y: r.y + y * size }; };
-      var tilt = 0.12 + 0.55 * lean;
-      var hip = { x: -1.5 - 4.5 * lean, y: -13 + 2.5 * lean };
-      var sh = { x: hip.x - Math.sin(tilt) * 11, y: hip.y - Math.cos(tilt) * 11 };
-      var hd = { x: hip.x - Math.sin(tilt) * 15.6, y: hip.y - Math.cos(tilt) * 15.6 };
-      var ff = { x: 6.5, y: -1.4 }, bf = { x: -6, y: -0.6 };
-      var kf = bone(hip, ff, 7.6, 1), kb = bone(hip, bf, 7.6, 1);
-      var hand = { x: sh.x - 9 * Math.cos(0.45 + 0.3 * lean), y: sh.y + 9 * Math.sin(0.45 + 0.3 * lean) };
-      var eb = { x: (sh.x + hand.x) / 2 - 0.5, y: (sh.y + hand.y) / 2 + 1 };
-      var S = function (p) { return L(p.x, p.y); };
-      var line = function (pts) {
-        ctx.beginPath();
-        pts.forEach(function (p, i) { p = S(p); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); });
-        ctx.stroke();
-      };
-      ctx.save();
-      ctx.strokeStyle = col.ink;
+      // strut caps on the leading edge
       ctx.fillStyle = col.ink;
+      [-0.66, -0.33, 0, 0.33, 0.66].forEach(function (u) {
+        ctx.beginPath(); ctx.arc(u * KS, le(u) + 1.3, 0.9, 0, TAU); ctx.fill();
+      });
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    var drawShadow = function (K, ang, size, fade) {
+      setFrame({ x: K.x + 16 * size, y: K.y + 24 * size }, ang, size);
+      kitePath();
+      ctx.fillStyle = col.shadow;
+      ctx.globalAlpha = (dark ? 0.22 : 0.05) * fade;
+      ctx.fill();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    // ---- the rider, from above ----
+    var drawRider = function (r, head, kd, size, fade) {
+      var hx = Math.cos(head), hy = Math.sin(head);
+      ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.globalAlpha = 0.9;
-      // the board, on its heel edge with the nose up a touch
-      ctx.lineWidth = 2.6 * size;
-      var b0 = L(-13, 0.4), bc = L(0, 1.6), b1 = L(13, -1.6);
-      ctx.beginPath(); ctx.moveTo(b0.x, b0.y); ctx.quadraticCurveTo(bc.x, bc.y, b1.x, b1.y); ctx.stroke();
-      ctx.lineWidth = 2.3 * size;
-      line([ff, kf, hip]);
-      line([bf, kb, hip]);
-      ctx.lineWidth = 2.8 * size;
-      line([hip, sh]);
-      ctx.lineWidth = 1.7 * size;
-      line([sh, eb, hand]);                    // back arm, trailing
-      var shS = S(sh), elb = { x: (shS.x + barC.x) / 2, y: (shS.y + barC.y) / 2 + 1.5 * size };
-      ctx.beginPath(); ctx.moveTo(shS.x, shS.y); ctx.lineTo(elb.x, elb.y); ctx.lineTo(barC.x, barC.y); ctx.stroke();
-      var h = S(hd);
-      ctx.beginPath(); ctx.arc(h.x, h.y, 3 * size, 0, 6.283); ctx.fill();
-      // harness to bar (the chicken loop), and the bar across the lines
-      var hk = S({ x: hip.x + 0.8, y: hip.y - 1.2 });
-      ctx.lineWidth = 0.9 * size;
-      ctx.globalAlpha = 0.6;
-      ctx.beginPath(); ctx.moveTo(hk.x, hk.y); ctx.lineTo(barC.x, barC.y); ctx.stroke();
-      ctx.lineWidth = 1.7 * size;
-      ctx.globalAlpha = 0.95;
+      ctx.strokeStyle = col.ink;
+      ctx.fillStyle = col.ink;
+      // the board, along the heading
+      ctx.globalAlpha = 0.7 * fade;
+      ctx.lineWidth = 4 * size;
       ctx.beginPath();
-      ctx.moveTo(barC.x + n.x * 6 * size, barC.y + n.y * 6 * size);
-      ctx.lineTo(barC.x - n.x * 6 * size, barC.y - n.y * 6 * size);
+      ctx.moveTo(r.x - hx * 7 * size, r.y - hy * 7 * size);
+      ctx.lineTo(r.x + hx * 7 * size, r.y + hy * 7 * size);
+      ctx.stroke();
+      // body hangs back, away from the kite; shoulders square to the lines
+      var c = { x: r.x - kd.x * 2.2 * size, y: r.y - kd.y * 2.2 * size };
+      var px = kd.y, py = -kd.x;
+      var bar = { x: c.x + kd.x * 6 * size, y: c.y + kd.y * 6 * size };
+      ctx.globalAlpha = 0.9 * fade;
+      ctx.lineWidth = 1.3 * size;
+      ctx.beginPath();
+      ctx.moveTo(c.x + px * 2.6 * size, c.y + py * 2.6 * size); ctx.lineTo(bar.x + px * 2 * size, bar.y + py * 2 * size);
+      ctx.moveTo(c.x - px * 2.6 * size, c.y - py * 2.6 * size); ctx.lineTo(bar.x - px * 2 * size, bar.y - py * 2 * size);
+      ctx.stroke();
+      ctx.lineWidth = 2.6 * size;
+      ctx.beginPath();
+      ctx.moveTo(c.x + px * 2.6 * size, c.y + py * 2.6 * size); ctx.lineTo(c.x - px * 2.6 * size, c.y - py * 2.6 * size);
+      ctx.stroke();
+      ctx.beginPath(); ctx.arc(c.x, c.y, 2 * size, 0, TAU); ctx.fill();
+      ctx.lineWidth = 1.2 * size;
+      ctx.beginPath();
+      ctx.moveTo(bar.x + px * 3.6 * size, bar.y + py * 3.6 * size); ctx.lineTo(bar.x - px * 3.6 * size, bar.y - py * 3.6 * size);
       ctx.stroke();
       ctx.restore();
-      return { hook: hk, tail: L(-13, 0) };
+      return { bar: bar, px: px, py: py };
     };
+
+    // ---- the marsh ----
+    var drawMarsh = function (sy, fade) {
+      var p0 = Math.floor((sy - 40) / 8) * 8, p1 = sy + H + 40, s, py, x, j;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = col.mute;
+      [-1, 1].forEach(function (s) {
+        // the shoreline, and a fainter mud line just inside it
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 0.3 * fade;
+        ctx.beginPath();
+        for (py = p0; py <= p1; py += 8) { x = bank(py, s); py === p0 ? ctx.moveTo(x, py - sy) : ctx.lineTo(x, py - sy); }
+        ctx.stroke();
+        ctx.globalAlpha = 0.12 * fade;
+        ctx.setLineDash([3, 7]);
+        ctx.beginPath();
+        for (py = p0; py <= p1; py += 8) { x = bank(py, s) - s * 7; py === p0 ? ctx.moveTo(x, py - sy) : ctx.lineTo(x, py - sy); }
+        ctx.stroke();
+        ctx.setLineDash([]);
+      });
+      // marsh tufts on the land, densest along the shore: a short base with
+      // three blades, as on a map
+      ctx.lineWidth = 0.9;
+      var r0 = Math.floor((sy - 30) / 22), r1 = Math.ceil((sy + H + 30) / 22);
+      for (var row = r0; row <= r1; row++) {
+        for (s = -1; s <= 1; s += 2) {
+          for (j = 0; j < 3; j++) {
+            var hsh = hash(row * 7.13 + j * 3.7 + s * 1.9);
+            var py2 = row * 22 + hash(row * 3.1 + j + s) * 22;
+            var dist = 6 + Math.pow(hash(row * 5.7 + j * 1.3 - s), 1.6) * 160;
+            if (hsh > 0.62 - 0.0025 * (160 - dist)) continue;
+            x = bank(py2, s) + s * dist;
+            if (x < -10 || x > W + 10) continue;
+            var y = py2 - sy, w = 2.5 + hash(row + j * 9.1) * 2.5;
+            ctx.globalAlpha = (0.34 - dist * 0.0011) * fade;
+            ctx.beginPath();
+            ctx.moveTo(x - w, y); ctx.lineTo(x + w, y);
+            ctx.moveTo(x, y); ctx.lineTo(x, y - 3.6);
+            ctx.moveTo(x - w * 0.6, y); ctx.lineTo(x - w * 0.9, y - 2.6);
+            ctx.moveTo(x + w * 0.6, y); ctx.lineTo(x + w * 0.9, y - 2.6);
+            ctx.stroke();
+          }
+        }
+      }
+      // now and then a small pool out in the marsh
+      ctx.globalAlpha = 0.16 * fade;
+      var q0 = Math.floor((sy - 60) / 340), q1 = Math.ceil((sy + H + 60) / 340);
+      for (var q = q0; q <= q1; q++) {
+        if (hash(q * 2.3) > 0.55) continue;
+        s = hash(q * 4.1) > 0.5 ? 1 : -1;
+        py = q * 340 + hash(q * 8.7) * 200;
+        x = bank(py, s) + s * (28 + hash(q * 1.7) * 70);
+        if (x < 8 || x > W - 8) continue;
+        ctx.beginPath();
+        ctx.ellipse(x, py - sy, 9 + hash(q) * 10, 3 + hash(q * 3.3) * 3, (hash(q * 6.1) - 0.5) * 0.5, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    // ---- the wake: a foam band behind the board, widening and fading ----
+    var drawWake = function (pyR, sy, fade, start) {
+      var len = H * 0.9, step = 4;
+      var a = Math.max(start, pyR - len);
+      if (pyR - a < 12) return;
+      var pts = [];
+      for (var py = pyR - 8; py >= a; py -= step) {
+        var x = riderX(py), dx = (riderX(py + 2) - riderX(py - 2)) / 4;
+        var nl = Math.sqrt(1 + dx * dx);
+        var d = pyR - py;
+        pts.push({ x: x, y: py - sy, py: py, nx: 1 / nl, ny: -dx / nl, tx: dx / nl, ty: 1 / nl,
+          sp: 1.6 + Math.min(15, d * 0.032) + 1.5 * Math.sin(py * 0.05),
+          al: Math.pow(1 - d / len, 1.7) * fade });
+      }
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = col.ink;
+      ctx.fillStyle = col.ink;
+      // a faint wash for the churned water
+      for (var i = 1; i < pts.length; i++) {
+        var p = pts[i], q = pts[i - 1];
+        ctx.globalAlpha = 0.07 * p.al;
+        ctx.beginPath();
+        ctx.moveTo(q.x - q.nx * q.sp, q.y - q.ny * q.sp);
+        ctx.lineTo(p.x - p.nx * p.sp, p.y - p.ny * p.sp);
+        ctx.lineTo(p.x + p.nx * p.sp, p.y + p.ny * p.sp);
+        ctx.lineTo(q.x + q.nx * q.sp, q.y + q.ny * q.sp);
+        ctx.fill();
+      }
+      ctx.lineWidth = 0.9;
+      for (i = 1; i < pts.length; i++) {
+        p = pts[i]; q = pts[i - 1];
+        var k = Math.round(p.py / step);
+        // broken foam edges
+        for (var s2 = -1; s2 <= 1; s2 += 2) {
+          if (hash(k * 1.37 + s2 * 9.1) < 0.28) continue;
+          ctx.globalAlpha = 0.5 * p.al;
+          ctx.beginPath();
+          ctx.moveTo(q.x + s2 * q.nx * q.sp, q.y + s2 * q.ny * q.sp);
+          ctx.lineTo(p.x + s2 * p.nx * p.sp, p.y + s2 * p.ny * p.sp);
+          ctx.stroke();
+        }
+        // ribs: short chevrons across the band, pointing at the board
+        if (hash(k * 0.71 + 4.2) < 0.22) {
+          var w2 = p.sp * (0.3 + 0.6 * hash(k * 2.9)), back = Math.min(5, p.sp * 0.4) * hash(k * 5.3);
+          var off = (hash(k * 8.1) - 0.5) * p.sp * 0.6;
+          var cx2 = p.x + p.nx * off, cy2 = p.y + p.ny * off;
+          ctx.globalAlpha = (0.15 + 0.2 * hash(k * 3.9)) * p.al;
+          ctx.beginPath();
+          ctx.moveTo(cx2 - p.nx * w2 - p.tx * back, cy2 - p.ny * w2 - p.ty * back);
+          ctx.quadraticCurveTo(cx2, cy2, cx2 + p.nx * w2 - p.tx * back, cy2 + p.ny * w2 - p.ty * back);
+          ctx.stroke();
+        }
+        // flecks of foam
+        if (hash(k * 3.3) < 0.45) {
+          var o = (hash(k * 1.9) * 2 - 1) * p.sp;
+          ctx.globalAlpha = 0.35 * p.al;
+          ctx.beginPath(); ctx.arc(p.x + p.nx * o, p.y + p.ny * o, 0.5 + hash(k * 7.7) * 0.8, 0, TAU); ctx.fill();
+        }
+      }
+      ctx.restore();
+    };
+
+    var spray = [];
+    var gust = 0, lastY = window.scrollY, lastT = performance.now(), clock = 0;
+    var cur = -1, ko = 0, kv = 0, roll = 0, rv = 0, kprev = null, ks = -1, kWant = -1;   // start with the kite out to the left, clear of the hero figure
 
     var frame = function (now) {
       var dt = Math.min(0.05, (now - lastT) / 1000);
       lastT = now;
       clock += dt;
-      var y = window.scrollY;
-      gust = Math.max(gust * Math.pow(0.08, dt), Math.min(4, Math.abs(y - lastY) / Math.max(dt, 0.001) / 900));
-      lastY = y;
-
-      if (!reduce) cur += (target - cur) * Math.min(1, dt * 6);
-      else cur = target;
+      var sy = window.scrollY;
+      var speed = Math.abs(sy - lastY) / Math.max(dt, 0.001);
+      gust = Math.max(gust * Math.pow(0.08, dt), Math.min(4, speed / 900));
+      lastY = sy;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
+      var fade = narrow ? 0.6 : 0.72;
+
+      // the marsh, fainter over the hero
+      drawMarsh(sy, clamp(0.45 + (sy + H * 0.5 - heroH * 0.6) / heroH, 0.45, 1));
+
+      // where the rider is: just under the nav at the top of the page,
+      // settling to a third of the way down the screen as you scroll
+      var start = navH + 30;
+      var e = clamp(sy / (H * 0.8), 0, 1);
+      e = e * e * (3 - 2 * e);
+      var target = sy + start + (H * 0.32 - start) * e;
+      if (cur < 0 || reduce) cur = target;
+      else cur += (target - cur) * Math.min(1, dt * 6);
+      var pyR = cur;
+      var size = narrow ? 0.85 : 1;
+
+      drawWake(pyR, sy, fade, start);
 
       // gusts
       if (!reduce) {
@@ -553,173 +568,136 @@
         gusts.length = want;
         ctx.lineCap = 'round';
         ctx.strokeStyle = col.mute;
-        ctx.lineWidth = 1.2;
+        ctx.lineWidth = 1;
         gusts.forEach(function (g) {
-          var sp = g.v * (1 + gust * 2.2) * dt;
+          var sp = g.v * (1 + gust * 2) * dt;
           g.x += g.dx * sp; g.y += g.dy * sp;
-          if (g.x > W + 20 || g.y < -120 || g.y > H + 120) spawn(g, false);
-          var fade = Math.min(1, (g.x + g.len) / 120, (W - g.x) / 120);
-          ctx.globalAlpha = Math.max(0, g.a * fade * (0.8 + gust * 0.35));
+          if (g.y > H + 20 || g.x < -200 || g.x > W + 200) spawn(g, false);
+          var fd = Math.min(1, (g.y + g.len) / 100, (H - g.y) / 100);
+          ctx.globalAlpha = Math.max(0, g.a * fd * (0.8 + gust * 0.3));
           ctx.beginPath();
           for (var s = 0; s <= g.len; s += 8) {
-            var wv = Math.sin((g.x + s) * g.k + g.ph + clock * 1.6) * g.amp * Math.sin(Math.PI * s / g.len);
-            var px = g.x + g.dx * s - g.dy * wv;
-            var py = g.y + g.dy * s + g.dx * wv;
-            if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            var wv = Math.sin((g.y + s) * g.k + g.ph + clock * 1.6) * g.amp * Math.sin(Math.PI * s / g.len);
+            var px = g.x + g.dx * s + g.dy * wv, py = g.y + g.dy * s - g.dx * wv;
+            s ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
           }
           ctx.stroke();
         });
         ctx.globalAlpha = 1;
       }
 
-      if (xs.length) {
-        var oy = main.getBoundingClientRect().top;
-        // only the samples on screen
-        var i0 = -1, i1 = -1;
-        for (var i = 0; i < ys.length; i++) {
-          var vy = ys[i] + oy;
-          if (vy > -60 && vy < H + 60) { if (i0 < 0) i0 = i; i1 = i; }
-        }
-        var ic = Math.floor(cur / STEP);
-        var flow = reduce ? 0 : clock * 38;
-        if (i0 >= 0) {
-          drawStream(oy, i0, Math.min(i1, ic), col.accent, 0.75, flow);
-          drawStream(oy, Math.max(i0, ic), i1, col.mute, 0.45, flow);
-        }
+      // the rider and their heading down the channel
+      var rx = riderX(pyR), ry = pyR - sy;
+      var dX = (riderX(pyR + 3) - riderX(pyR - 3)) / 6;
+      var head = Math.atan2(1, dX);
 
-        // stops
-        stopsXY.forEach(function (p, k) {
-          var vy = p.y + oy;
-          if (vy < -20 || vy > H + 20) return;
-          var hit = cur >= wl[k + 1] - 1;
-          ctx.beginPath();
-          ctx.arc(p.x, vy, hit ? 5 : 4.5, 0, 6.283);
-          ctx.fillStyle = hit ? col.accent : col.bg;
-          ctx.globalAlpha = 1;
-          ctx.fill();
-          ctx.lineWidth = 1.4;
-          ctx.strokeStyle = hit ? col.accent : col.mute;
-          ctx.stroke();
+      // the kite flies downwind, out toward the side they are heading; a
+      // spring holds it there, the local wind leans it, and a gust passing
+      // close shoves it along and rolls it
+      var push = 0;
+      if (!reduce && kprev) {
+        gusts.forEach(function (g) {
+          var qx = kprev.x - g.x, qy = kprev.y - g.y;
+          var t2 = clamp(qx * g.dx + qy * g.dy, 0, g.len);
+          var ddx = qx - g.dx * t2, ddy = qy - g.dy * t2;
+          var prox = Math.exp(-(ddx * ddx + ddy * ddy) / 3600);
+          push += prox * g.a * (g.dx * Math.cos(kprev.ang) - g.dy * Math.sin(kprev.ang)) * 2 * (1 + gust);
         });
-
-        // The rider surfs the stream with the kite up ahead of them on long
-        // lines, 40-70 degrees above the water, sweeping a little to keep
-        // power. Crossing the page they ride the way they cross; in a margin
-        // they face into the page. Changing direction, the kite goes overhead
-        // (side passes through 0), as it does in a real transition.
-        var size = narrow ? 0.8 : 1.1;
-        var rp = at(cur);
-        rp.y += oy;
-        rp.x = Math.max(20 * size, Math.min(W - 20 * size, rp.x));
-        var cs = Math.cos(rp.a);
-        var mid = rp.x > W * 0.3 && rp.x < W * 0.7;   // near an edge, always face into the page
-        var want = mid && Math.abs(cs) > 0.35 ? (cs > 0 ? 1 : -1) : (rp.x > W / 2 ? -1 : 1);
-        side += (want - side) * Math.min(1, dt * (reduce ? 60 : 2.5));
-        var dir = side >= 0 ? 1 : -1;
-        var sweep = reduce ? 0 : Math.sin(clock * 0.9) * 0.2 + Math.sin(clock * 2.1) * 0.05;
-        // the kite rides a spring around its set angle: the local wind leans
-        // it one way or the other, and a gust passing close shoves it along
-        // and rolls it, then it settles back
-        var push = 0;
-        if (!reduce && kprev) {
-          gusts.forEach(function (g) {
-            var rx2 = kprev.x - g.x, ry2 = kprev.y - g.y;
-            var t2 = Math.max(0, Math.min(g.len, rx2 * g.dx + ry2 * g.dy));
-            var ddx = rx2 - g.dx * t2, ddy = ry2 - g.dy * t2;
-            var prox = Math.exp(-(ddx * ddx + ddy * ddy) / 3600);
-            push += prox * g.a * (g.dx * Math.cos(kprev.phi) + g.dy * Math.sin(kprev.phi)) * (1 + gust);
-          });
-          var local = windAng(rp.y + window.scrollY - 120) * 0.7;
-          kv += (-12 * (ko - local) - 3.2 * kv + push * 22) * dt;
-          ko = Math.max(-0.45, Math.min(0.45, ko + kv * dt));
-          rv += (-38 * roll - 4.5 * rv + push * 40 + (Math.random() - 0.5) * gust * 30) * dt;
-          roll = Math.max(-0.35, Math.min(0.35, roll + rv * dt));
-        }
-        var phi = side * (0.55 + sweep) + ko;  // the lines' angle from vertical
-        phi = Math.max(-1, Math.min(1, phi));
-        var lean = Math.min(1, Math.abs(phi) / 0.8);
-        var ux = Math.sin(phi), uy = -Math.cos(phi), n = { x: Math.cos(phi), y: Math.sin(phi) };
-        var reach = (narrow ? 100 : 158) + (reduce ? 0 : Math.sin(clock * 1.8) * 4);
-        if (rp.y > -40 && rp.y - reach < H + 40 && cur > 2) {
-          // the bar sits in front of the chest, out along the lines from the harness
-          var hip = { x: rp.x + dir * (-1.5 - 4.5 * lean + 0.8) * size, y: rp.y + (-14.2 + 2.5 * lean) * size };
-          var barC = { x: hip.x + ux * 11 * size, y: hip.y + uy * 11 * size };
-          reach += reduce ? 0 : Math.min(10, Math.abs(push) * 40);   // a gust pulls the lines taut
-          var kp = { x: barC.x + ux * reach, y: barC.y + uy * reach };
-          kprev = { x: kp.x, y: kp.y, phi: phi };
-          // spray
-          if (!reduce) {
-            var tl = { x: rp.x - dir * 13 * size, y: rp.y };
-            var rate = 26 + Math.min(80, Math.abs(target - cur) * 0.6);
-            for (var e = Math.random() * rate * dt * 2; e > 1 || Math.random() < e; e--) {
-              spray.push({ x: tl.x, y: tl.y, vx: -dir * (20 + Math.random() * 50), vy: -(15 + Math.random() * 45), t: 0, life: 0.45 + Math.random() * 0.5, r: 0.6 + Math.random() * 1.1 });
-              if (spray.length > 90) spray.shift();
-            }
-          }
-          ctx.save();
-          ctx.fillStyle = col.mute;
-          spray = spray.filter(function (d) {
-            d.t += dt;
-            if (d.t > d.life) return false;
-            d.vy += 150 * dt;
-            d.x += d.vx * dt; d.y += d.vy * dt;
-            ctx.globalAlpha = 0.55 * (1 - d.t / d.life);
-            ctx.beginPath(); ctx.arc(d.x, d.y, d.r * size, 0, 6.283); ctx.fill();
-            return true;
-          });
-          ctx.restore();
-          // four lines: the back lines to the wingtips, the front lines to the leading edge
-          var kr = phi + roll;
-          var tips = [toScreen(kp, kr, size, kpt(-1, 0.5)), toScreen(kp, kr, size, kpt(1, 0.5))];
-          var lead = [toScreen(kp, kr, size, kpt(-0.3, 0)), toScreen(kp, kr, size, kpt(0.3, 0))];
-          ctx.save();
-          ctx.strokeStyle = col.ink;
-          ctx.globalAlpha = 0.38;
-          ctx.lineWidth = 0.7;
-          var sag = reduce ? 3 : Math.max(0.5, 4 + Math.sin(clock * 1.3) * 1.5 - Math.abs(push) * 30) * size;
-          var cord = function (o, t) {
-            var a = { x: barC.x + n.x * o * size, y: barC.y + n.y * o * size };
-            ctx.moveTo(a.x, a.y);
-            ctx.quadraticCurveTo((a.x + t.x) / 2, (a.y + t.y) / 2 + sag, t.x, t.y);
-          };
-          ctx.beginPath();
-          cord(-5.5, tips[0]); cord(5.5, tips[1]); cord(-0.8, lead[0]); cord(0.8, lead[1]);
-          ctx.stroke();
-          ctx.restore();
-          drawRider(rp, dir, lean, barC, n, size);
-          drawKite(kp, phi + roll, size);
-        } else {
-          spray.length = 0;
-        }
+        kv += (-12 * (ko - windAng(pyR) * 0.6) - 3.2 * kv + push * 22) * dt;
+        ko = clamp(ko + kv * dt, -0.4, 0.4);
+        rv += (-38 * roll - 4.5 * rv + push * 40 + (Math.random() - 0.5) * gust * 24) * dt;
+        roll = clamp(roll + rv * dt, -0.3, 0.3);
       }
+      var sweep = reduce ? 0 : Math.sin(clock * 0.8) * 0.12 + Math.sin(clock * 2.3) * 0.04;
+      // which way they are carving, -1..1, as a share of the sharpest carve
+      var full = Math.max(0.15, Math.max(20, halfW(pyR) - (narrow ? 64 : 120)) * 0.85 * TAU / 1250);
+      var lean = clamp(dX / full * 1.6, -1, 1);
+      // the kite holds its side of the wind window, and crosses over only
+      // once the rider commits to the next turn
+      if (Math.abs(lean) > 0.3) kWant = lean > 0 ? 1 : -1;
+      ks += (kWant - ks) * (reduce ? 1 : Math.min(1, dt * 1.8));
+      var ang = 0.62 * ks + 0.16 * lean + sweep + ko;
+      var R = (narrow ? 82 : 112) + (reduce ? 0 : Math.sin(clock * 1.7) * 3 + Math.min(8, Math.abs(push) * 30));
+      // keep the kite on screen
+      var lim = 16 * size;
+      for (var tries = 0; tries < 8; tries++) {
+        var kxp = rx + Math.sin(ang) * R;
+        if (kxp < lim) ang += 0.12; else if (kxp > W - lim) ang -= 0.12; else break;
+      }
+      var kd = { x: Math.sin(ang), y: Math.cos(ang) };
+
+      // spray off the tail, left in the water
+      if (!reduce) {
+        var hx = Math.cos(head), hy = Math.sin(head);
+        var rate = 10 + Math.min(70, speed * 0.06);
+        for (var n = Math.random() * rate * dt * 2; n > 1 || Math.random() < n; n--) {
+          var side = Math.random() < 0.5 ? -1 : 1;
+          spray.push({ x: rx - hx * 7 * size, y: pyR - hy * 7 * size,
+            vx: -hx * (8 + Math.random() * 20) + side * hy * (10 + Math.random() * 22),
+            vy: -hy * (8 + Math.random() * 20) - side * hx * (10 + Math.random() * 22),
+            t: 0, life: 0.5 + Math.random() * 0.6, r: 0.5 + Math.random() * 0.9 });
+          if (spray.length > 80) spray.shift();
+        }
+        ctx.save();
+        ctx.fillStyle = col.ink;
+        spray = spray.filter(function (d) {
+          d.t += dt;
+          if (d.t > d.life) return false;
+          d.vx *= Math.pow(0.2, dt); d.vy *= Math.pow(0.2, dt);
+          d.x += d.vx * dt; d.y += d.vy * dt;
+          ctx.globalAlpha = 0.4 * fade * (1 - d.t / d.life);
+          ctx.beginPath(); ctx.arc(d.x, d.y - sy, d.r, 0, TAU); ctx.fill();
+          return true;
+        });
+        ctx.restore();
+      }
+
+      var r = { x: rx, y: ry };
+      var barPos = { x: rx - kd.x * 2.2 * size + kd.x * 6 * size, y: ry - kd.y * 2.2 * size + kd.y * 6 * size };
+      var K = { x: barPos.x + kd.x * R, y: barPos.y + kd.y * R };
+      kprev = { x: K.x, y: K.y, ang: ang };
+      var ka = ang + roll;
+      drawShadow(K, ka, size, fade);
+      // four lines: back lines to the wingtips, front lines to the leading edge
+      var at = kiteFrame(K, ka, size);
+      var px2 = kd.y, py2 = -kd.x;
+      ctx.save();
+      ctx.strokeStyle = col.ink;
+      ctx.globalAlpha = 0.28 * fade;
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      [[-3.4, -0.96, 0.45], [3.4, 0.96, 0.45], [-0.7, -0.45, 0], [0.7, 0.45, 0]].forEach(function (l) {
+        var b = { x: barPos.x - px2 * l[0] * size, y: barPos.y - py2 * l[0] * size };
+        var u = l[1], t = at(u * KS, le(u) + chord(u) * l[2]);
+        ctx.moveTo(b.x, b.y); ctx.lineTo(t.x, t.y);
+      });
+      ctx.stroke();
+      ctx.restore();
+      drawRider(r, head, kd, size, fade);
+      drawKite(K, ka, size, fade);
 
       if (!reduce) requestAnimationFrame(frame);
     };
 
     var queued = false;
-    var rebuild = function () {
+    var redraw = function () {
       if (queued) return;
       queued = true;
       requestAnimationFrame(function () {
         queued = false;
         resize();
-        build();
         if (reduce) frame(performance.now());
       });
     };
 
     readColors();
     resize();
-    build();
-    window.addEventListener('scroll', function () {
-      aim();
-      if (reduce) frame(performance.now());
-    }, { passive: true });
-    window.addEventListener('resize', rebuild, { passive: true });
-    window.addEventListener('load', rebuild);
-    window.addEventListener('themechange', function () { readColors(); if (reduce) frame(performance.now()); });
-    if ('ResizeObserver' in window) new ResizeObserver(rebuild).observe(main);
-    if (document.fonts && document.fonts.ready) document.fonts.ready.then(rebuild);
+    if (reduce) window.addEventListener('scroll', function () { frame(performance.now()); }, { passive: true });
+    window.addEventListener('resize', redraw, { passive: true });
+    window.addEventListener('load', redraw);
+    window.addEventListener('themechange', function () {
+      requestAnimationFrame(function () { readColors(); if (reduce) frame(performance.now()); });
+    });
     requestAnimationFrame(frame);
   }
 
