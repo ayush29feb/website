@@ -126,9 +126,10 @@ Copy is deliberately short. Prefer one clear sentence to a paragraph.
 
 - **Research — the gallery (`.gallery`).** Every paper is visible and readable at once: an irregular
   12-column grid of bare thumbnails with varied `--span` widths and a `--lift` stagger off the
-  baseline, so it reads as a composition rather than a table. Authors and links unfold on hover from
-  a panel that hangs below the thumbnail over the page, so opening one never reflows the grid. Under
-  `@media (hover: none)` that panel is simply always open.
+  baseline, so it reads as a composition rather than a table. Each paper is styled exactly like a
+  personal agent: no panel, frame or shadow; meta, title and authors always in the flow, and only the
+  Project/Paper links fade in on hover, into space they already hold (always shown under
+  `@media (hover: none)`).
 - **Personal agents — plain items (`.agents`, `.agent`).** Not cards: no frame, tilt or shadow. A
   12-column grid (5 + 5 with a gap at >=1000px). Mark, meta, title and one-line blurb always show;
   the Live/GitHub links fade in on hover (always shown under `@media (hover: none)`) and keep their

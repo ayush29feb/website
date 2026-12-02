@@ -41,6 +41,8 @@
 - Personal agents are plain, well-spaced items instead of tilted cards: title and description
   always visible, links fade in on hover. The scroll-driven "front sheet" script is gone. Subtitle:
   "Apps I built to make my personal agents more effective."
+- Publications get the same treatment: no hanging panel or shadow over the next paper; authors are
+  always shown and the links fade in on hover.
 
 ## 2026-11-30 - Copy audit
 
