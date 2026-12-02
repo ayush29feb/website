@@ -582,31 +582,39 @@
     '    r = vec2(ca * r.x - sa * r.y, sa * r.x + ca * r.y);',
     '    P = uAxis.xyz + vec3(r.x, q.y + off.y, r.y);',
     '  }',
-    // Tap / click: an explosion. Gaussians whose resting place is in a wide,
-    // ragged region around the tap are blasted outward, mostly away from the
-    // camera, some far off the figure, then ease back in one by one and land
-    // with the same elastic settle as the reveal. K is how far out each is.
+    // Tap / click: an explosion. How far each gaussian is thrown falls off as
+    // a wide gaussian of its screen distance from the tap (strongest right
+    // under it), scaled by a spatially coherent noise and a per-gaussian
+    // random so the burst is ragged rather than a clean disc. In flight each
+    // one wanders on a few incommensurate sines (Brownian-looking), then
+    // eases back in and lands with the reveal's elastic settle.
     '  if (uTap.w > 0.5) {',
     '    vec3 cf = (uView * vec4(F, 1.0)).xyz;',
     '    if (-cf.z > 0.15) {',
     '      vec2 sf = (2.0 * uFocal * cf.xy / -cf.z / uViewport + uShift) * 0.5 * uViewport;',
     '      vec2 to = sf - uTap.xy;',
-    '      float w = exp(-dot(to, to) / (uRadius * uRadius * 5.0));',
-    '      if (w > 0.06 + 0.5 * h3) {',
+    '      float w = exp(-dot(to, to) / (uRadius * uRadius * 2.6));',
+    '      if (w > 0.01) {',
+    '        float ns = 0.5 + 0.3 * sin(F.x * 9.0 + F.y * 7.0 + 1.7) * sin(F.y * 11.0 - F.z * 5.0)',
+    '                 + 0.2 * sin(F.x * 23.0 - F.y * 19.0 + F.z * 13.0);',
+    '        float amt = w * (0.25 + 1.15 * h * h) * (0.45 + 1.1 * ns);',
     '        float tt = uTap.z;',
     '        float o = clamp((tt - 0.04 * h) / (0.28 + 0.12 * h2), 0.0, 1.0);',
     '        float outK = 1.0 - pow(1.0 - o, 3.0);',
-    '        float u = clamp((tt - 0.5 - 0.65 * h2) / (0.8 + 0.3 * h), 0.0, 1.0);',
+    '        float u = clamp((tt - 0.45 - 0.6 * h2) / (0.75 + 0.3 * h), 0.0, 1.0);',
     '        float backK = u * u * (3.0 - 2.0 * u);',
     '        float K = outK * (1.0 - backK);',
     '        vec2 sd = length(to) > 0.5 ? normalize(to) : vec2(cos(h * 6.283), sin(h * 6.283));',
-    '        vec3 dc = normalize(vec3(sd + (vec2(h2, h3) - 0.5) * 1.2, -0.4 - 0.9 * h));',
+    '        vec3 dc = normalize(vec3(sd + (vec2(h2, h3) - 0.5) * 1.4 + (ns - 0.5), -0.4 - 0.9 * h));',
     '        vec3 dw = transpose(mat3(uView)) * dc;',
-    '        float far = (0.5 + 3.6 * h * h) * (0.6 + 0.8 * w);',
+    '        float t1 = tt + h * 9.0;',
+    '        vec3 brown = vec3(sin(t1 * 1.9) + 0.5 * sin(t1 * 4.7 + h2 * 9.0) + 0.25 * sin(t1 * 11.3 + h3 * 7.0),',
+    '                          sin(t1 * 2.3 + 1.3) + 0.5 * sin(t1 * 5.9 + h3 * 8.0) + 0.25 * sin(t1 * 12.7 + h * 5.0),',
+    '                          sin(t1 * 1.6 + 2.1) + 0.5 * sin(t1 * 4.1 + h * 6.0) + 0.25 * sin(t1 * 10.1 + h2 * 4.0));',
     '        float wob = sin(u * 9.4) * (1.0 - u) * (1.0 - u) * step(0.001, u);',
-    '        P += dw * (far * K - 0.04 * wob);',
-    '        settle = min(settle, 1.0 - 0.85 * K);',
-    '        pop += 0.35 * wob;',
+    '        P += dw * (amt * K - 0.03 * wob * w) + brown * (0.1 * amt * K);',
+    '        settle = min(settle, 1.0 - 0.85 * K * clamp(amt * 2.5, 0.0, 1.0));',
+    '        pop += 0.35 * wob * w;',
     '      }',
     '    }',
     '  }',

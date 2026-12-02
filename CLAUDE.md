@@ -90,9 +90,10 @@ the wind, spring back, with a small size pop). The press (`uMouse`, `uRipple`,
 its grain, and tremble. Nothing is displaced radially, since pushing splats outward reads as the
 face swelling. Hover presses lightly, a held mouse button or a finger fully, and each click or touch
 sends one ring of agitation outward. A tap on a phone, or a quick still click on desktop, is an
-explosion (`uTap`): gaussians resting in a wide, ragged region around it are blasted outward (mostly
-away from the camera, some up to ~4 world units), then ease back in one by one and land with the
-reveal's elastic settle. Taps are read from window touch events (short and nearly still) so scrolling
+explosion (`uTap`): how far each gaussian is thrown is a wide gaussian of its screen distance from
+the tap (strongest right under it), times spatial noise and a per-gaussian random so the burst is
+ragged, never a clean disc. In flight each one wanders on a few sines (Brownian-looking), mostly away
+from the camera, then eases back in and lands with the reveal's elastic settle. Taps are read from window touch events (short and nearly still) so scrolling
 is untouched; a click only stops the camera drift once the mouse actually drags. During the reveal every gaussian keeps a fine tremor until the last flakes
 land (`buzz`), so early arrivals do not freeze while the rest blow in. Both move
 splats away from where the depth sort put them; that is acceptable for a scattering cloud. Both are
