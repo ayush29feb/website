@@ -152,22 +152,28 @@ GL background.
   - Each section number (`.sec-head .label`) sits on a small island: a tinted blob with a shore, a
     dotted shoal and a few tufts. Anchors are measured from layout offsets, not client rects, since
     the headings slide in.
-  - Whitecaps are tiny twinkling flecks, mostly in the margins, rarely over content, and none over
-    content on phones.
-  - The wind blows from the top left (`windAng`, about 0.62 rad off straight down). Gusts drift
-    through the margins and fade out before the content.
-  - A kiteboarder (`kiter()`, only when the margin is at least 78px and the screen is not narrow)
-    starts below the hero's stats and rides a route as you scroll, settling a third of the way down
-    the viewport. The route (`measure()`, an SVG path sampled every `STEP` px, looked up with
-    `routeAt`) runs down a shore lane and crosses to the other lane in the gap between sections.
-    On each crossing to the left it carves a full loop around that section's island.
-    - The kite flies downwind at about 45°, down-right in the right lane and down-left in the
-      left. Mid-crossing it leads the rider instead. It is pulled in when the margin is too
-      tight, and never leaves the screen.
+  - Whitecaps: tiny twinkling flecks (`drawSpecks`) plus a sparser layer of breaking crests
+    (`drawCaps`), each a short crest across the wind with foam blown off it. Both sit mostly in the
+    margins and only rarely over content, so the page reads as water without getting busy.
+  - The wind is one constant direction everywhere, from the top left (`WIND`, 0.62 rad off
+    straight down). Never vary it by side or over time; gusts all blow that way and fade out before
+    the content.
+  - A kiteboarder rides a route as you scroll, settling a third of the way down the viewport. The
+    route (`measure()`, an SVG path sampled every `STEP` px, looked up with `routeAt`) runs down a
+    shore lane in S-turns and crosses to the other lane in the gap between sections. On each
+    crossing to the left it carves a full loop around that section's island.
+    - Scroll budget: a crossing gets at least `CROSS` px of scroll per px of route, borrowed from
+      the lanes either side and paid back within `REC` px, so it is not rushed through the gap.
+    - The rider follows loosely, easing after the scroll with a speed cap that grows with the gap.
+      Keep it close: a long lag reads as broken.
+    - The kite stays in the wind window: down-right in the right lane, parked down-left in the left
+      (off the content), leading the rider mid-crossing. It never leaves the screen.
     - Clicking the kiter opens Instagram: a transparent `.kiter-link` follows the rider and kite,
       clipped to the margin, so it is hidden mid-crossing and never covers content.
     - A foam wake trails behind. A gust passing near the kite shoves and rolls it on a spring.
-  - On phones only the shorelines and the islands are drawn.
+    - A tight margin (`tight()`, under 78px: phones, small tablets) has no room for a lane: the
+      rider hugs the edge, smaller, with a short kite, a thin faint wake and tighter loops, and no
+      gusts.
   - Layering: the canvas is fixed at `z-index: 1`, above the hero's opaque GL background, and the
     hero copy, `main` and `.foot` sit at `z-index: 2` over it. Keep any new top-level content
     above it too.

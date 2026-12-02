@@ -279,13 +279,13 @@
         + 2.5 * Math.sin(py * 0.031 + s) + 1.5 * Math.sin(py * 0.083 + 2 * s);
       return s > 0 ? W - x : x;
     };
-    // the wind blows from the top left over the right margin and from the top
-    // right over the left (s = +1 or -1): its angle off straight down, out
-    // toward that side, drifting a little down the page and over time
-    var windAng = function (py, s) {
-      return s * (0.62 + 0.1 * Math.sin(py * 0.0017 + clock * 0.11) + 0.05 * Math.sin(py * 0.0057 - clock * 0.23));
-    };
-    var kiter = function () { return !narrow && margin >= 78; };
+    // the wind: one direction everywhere, from the top left, as an angle off
+    // straight down toward the right
+    var WIND = 0.62;
+    // A tight margin (phones, small tablets) has no room for a lane: the rider
+    // hugs the very edge there, smaller, and the kite hangs closer.
+    var kiter = function () { return W > 0; };
+    var tight = function () { return margin < 78; };
     var pageXY = function (el) {
       var x = 0, y = 0, n = el;
       while (n) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
@@ -334,14 +334,28 @@
       if (!kiter()) return;
 
       var f = function (n) { return n.toFixed(1); };
-      var xR = W - margin * 0.52, xL = margin * 0.52;
+      var lx = tight() ? 10 : margin * 0.52;
+      var xR = W - lx, xL = lx;
       var x = xR, y = startY = navH + 96;
+      // down a lane in S-turns: whole half-waves, so it ends where it began
+      var A = tight() ? 4 : clamp(margin * 0.22, 10, 40), HL = tight() ? 110 : 170;
       var d = 'M' + f(x) + ' ' + f(y);
-      var wps = [[y, 0]];
-      var add = function (seg, Y) {
+      // waypoints: page y at the end of each segment, length so far, and
+      // whether it is part of a crossing (slow) or a lane
+      var wps = [{ y: y, L: 0, slow: false }];
+      var add = function (seg, endY, slow) {
         d += seg;
         routeEl.setAttribute('d', d);
-        wps.push([Y, routeEl.getTotalLength()]);
+        wps.push({ y: endY, L: routeEl.getTotalLength(), slow: !!slow });
+      };
+      var laneTo = function (y1) {
+        if (y1 <= y + 1) return;
+        var n = Math.max(1, Math.round((y1 - y) / HL)), sg = x > W / 2 ? 1 : -1, seg = '';
+        for (var yy = y + 8; yy < y1 - 4; yy += 8) {
+          seg += ' L' + f(x + sg * A * Math.sin(Math.PI * n * (yy - y) / (y1 - y))) + ' ' + f(yy);
+        }
+        add(seg + ' L' + f(x) + ' ' + f(y1), y1);
+        y = y1;
       };
       var hero = document.querySelector('.hero');
       var prev = hero ? pageXY(hero).y + hero.offsetHeight : y + 200;
@@ -354,35 +368,76 @@
         var il = byIndex[i];
         if (toLeft && il) {
           // across the gap to the top of a loop round the island, heading left
-          var rx = (il.w / 2 + 22) * 1.45 + 10, ry = (il.h / 2 + 11) * 1.55 + 9;
-          var tx = il.x, ty = il.py - ry;
+          var rx = tight() ? (il.w / 2 + 12) * 1.2 : (il.w / 2 + 22) * 1.45 + 10;
+          var ry = tight() ? (il.h / 2 + 6) * 1.3 : (il.h / 2 + 11) * 1.55 + 9;
+          var tx = clamp(il.x, rx + 4, W - rx - 4), ty = il.py - ry;
           gs = Math.max(y + 2, Math.min(gs, ty - 50));
-          if (gs > y + 1) add(' L' + f(x) + ' ' + f(gs), gs);
-          add(' C' + f(x) + ' ' + f(gs + (ty - gs) * 0.7) + ' ' + f(tx + 220) + ' ' + f(ty) + ' ' + f(tx) + ' ' + f(ty), ty);
-          add(' A' + f(rx) + ' ' + f(ry) + ' 0 0 0 ' + f(tx) + ' ' + f(il.py + ry), il.py);
-          add(' A' + f(rx) + ' ' + f(ry) + ' 0 0 0 ' + f(tx) + ' ' + f(ty), il.py + 30);
+          laneTo(gs);
+          add(' C' + f(x) + ' ' + f(gs + (ty - gs) * 0.7) + ' ' + f(tx + 220) + ' ' + f(ty) + ' ' + f(tx) + ' ' + f(ty), ty, true);
+          add(' A' + f(rx) + ' ' + f(ry) + ' 0 0 0 ' + f(tx) + ' ' + f(il.py + ry), il.py + ry, true);
+          add(' A' + f(rx) + ' ' + f(ry) + ' 0 0 0 ' + f(tx) + ' ' + f(ty), ty, true);
           var ey = il.py + ry + 80;
-          add(' C' + f(tx - 70) + ' ' + f(ty) + ' ' + f(xL) + ' ' + f(ey - 60) + ' ' + f(xL) + ' ' + f(ey), ey);
+          add(' C' + f(tx - 70) + ' ' + f(ty) + ' ' + f(xL) + ' ' + f(ey - 60) + ' ' + f(xL) + ' ' + f(ey), ey, true);
           x = xL; y = ey;
         } else {
           var nx = toLeft ? xL : xR, hh = ge - gs;
-          if (gs > y + 1) add(' L' + f(x) + ' ' + f(gs), gs);
-          add(' C' + f(x) + ' ' + f(gs + hh * 0.5) + ' ' + f(nx) + ' ' + f(ge - hh * 0.5) + ' ' + f(nx) + ' ' + f(ge), ge);
+          laneTo(gs);
+          add(' C' + f(x) + ' ' + f(gs + hh * 0.5) + ' ' + f(nx) + ' ' + f(ge - hh * 0.5) + ' ' + f(nx) + ' ' + f(ge), ge, true);
           x = nx; y = ge;
         }
         var pb = parseFloat(getComputedStyle(sec).paddingBottom) || 0;
         prev = pageXY(sec).y + sec.offsetHeight - pb;
       });
       var end = Math.max(y + 40, document.documentElement.scrollHeight - 30);
-      add(' L' + f(x) + ' ' + f(end), end);
+      laneTo(end);
 
       total = routeEl.getTotalLength();
       for (var L = 0; L <= total; L += STEP) {
         var pt = routeEl.getPointAtLength(L);
         xs.push(pt.x); ys.push(pt.y);
       }
-      wpY = wps.map(function (w) { return w[0]; });
-      wpL = wps.map(function (w) { return w[1]; });
+
+      // The scroll budget. Along a lane the rider keeps pace with the scroll.
+      // A crossing, with its loop, gets at least CROSS px of scroll per px of
+      // route, so it is not rushed through the gap; the extra is borrowed
+      // from the lanes before and after. So the rider rides up the screen with
+      // the page as it crosses.
+      var CROSS = 0.3, groups = [];
+      for (var i = 1; i < wps.length; i++) {
+        if (!wps[i].slow) continue;
+        var last = groups[groups.length - 1];
+        if (last && last.b === i - 1) last.b = i; else groups.push({ a: i - 1, b: i });
+      }
+      var sY = wps.map(function (w) { return w.y; });
+      groups.forEach(function (g, gi) {
+        var s0 = wps[g.a], s1 = wps[g.b];
+        var before = s0.y - (gi ? wps[groups[gi - 1].b].y : wps[0].y);
+        var after = (gi < groups.length - 1 ? wps[groups[gi + 1].a].y : wps[wps.length - 1].y) - s1.y;
+        var half = ((s1.L - s0.L) * CROSS - (s1.y - s0.y)) / 2;
+        half = clamp(half, 0, Math.min(H * 0.2, before * 0.25, after * 0.4));
+        // more of it from before: the rider starts the crossing low on the
+        // screen and ends it not far above where it rides
+        var y0 = s0.y - half * 1.3, y1 = s1.y + half * 0.7;
+        for (var j = g.a; j <= g.b; j++) sY[j] = y0 + (wps[j].L - s0.L) / Math.max(1, s1.L - s0.L) * (y1 - y0);
+      });
+      // and it is paid back within REC px of each crossing, back in step by
+      // mid-lane (the lane's length is taken as even down it)
+      var REC = 320, oy = [sY[0]], oL = [wps[0].L];
+      for (var j2 = 1; j2 < wps.length; j2++) {
+        var w0 = wps[j2 - 1], w1 = wps[j2];
+        if (!w1.slow) {
+          var dy = w1.y - w0.y, rr = Math.min(REC, dy / 2);
+          if (rr > 20) {
+            [w0.y + rr, w1.y - rr].forEach(function (py) {
+              oy.push(py); oL.push(w0.L + (py - w0.y) / dy * (w1.L - w0.L));
+            });
+          }
+        }
+        oy.push(sY[j2]); oL.push(w1.L);
+      }
+      for (var m = 1; m < oy.length; m++) oy[m] = Math.max(oy[m], oy[m - 1] + 1);
+      wpY = oy;
+      wpL = oL;
     };
 
     // the distance along the route for a page y the rider should be at
@@ -408,7 +463,7 @@
       g.len = 50 + Math.random() * 110;
       g.x = Math.random() < 0.5 ? Math.random() * margin - g.len * 0.4 : W - Math.random() * margin - g.len * 0.4;
       g.y = anywhere ? Math.random() * H : -g.len - Math.random() * H * 0.4;
-      var an = windAng(g.y + window.scrollY, g.x < W / 2 ? -1 : 1) + (Math.random() - 0.5) * 0.14;
+      var an = WIND + (Math.random() - 0.5) * 0.14;
       g.dx = Math.sin(an); g.dy = Math.cos(an);
       g.v = 36 + Math.random() * 60;
       g.amp = 1.5 + Math.random() * 4;
@@ -653,6 +708,43 @@
       ctx.restore();
     };
 
+    // ---- whitecaps: a sparse scatter of breaking crests on the open water,
+    // each a short crest across the wind with a little foam blown off it,
+    // coming and going. Thinner still over the content.
+    var drawCaps = function (sy, fade) {
+      var C = narrow ? 96 : 80, r0 = Math.floor((sy - 20) / C), r1 = Math.ceil((sy + H + 20) / C);
+      var cols = Math.ceil(W / C), cx = Math.cos(WIND), cy = -Math.sin(WIND);   // along the crest
+      var wx = Math.sin(WIND), wy = Math.cos(WIND);                             // downwind
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = ctx.fillStyle = dark ? col.ink : col.mute;
+      for (var row = r0; row <= r1; row++) {
+        for (var c = 0; c <= cols; c++) {
+          var h = hash(row * 17.3 + c * 61.1 + 5);
+          var x = (c + hash(row * 8.1 + c * 3.7)) * C, py = (row + hash(row * 2.9 + c * 9.4)) * C;
+          var inMargin = x < margin - 6 || x > W - margin + 6;
+          if (h > (inMargin ? 0.5 : narrow ? 0.05 : 0.08)) continue;
+          if (x < bank(py, -1) + 10 || x > bank(py, 1) - 10) continue;
+          var tw = reduce ? 0.8 : clamp(0.35 + Math.sin(clock * (0.25 + h * 0.6) + h * 50), 0, 1);
+          if (tw <= 0.02) continue;
+          var a = (inMargin ? 0.7 : 0.32) * fade * tw, w = 3.5 + hash(row + c * 2.2) * 4.5, y = py - sy;
+          ctx.globalAlpha = a;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          ctx.moveTo(x - cx * w, y - cy * w);
+          ctx.quadraticCurveTo(x + wx * 2, y + wy * 2, x + cx * w, y + cy * w);
+          ctx.stroke();
+          ctx.globalAlpha = a * 0.7;
+          for (var k = 1; k <= 2; k++) {
+            ctx.beginPath();
+            ctx.arc(x + wx * (2 + k * 3) + cx * (k - 1.5) * 2, y + wy * (2 + k * 3) + cy * (k - 1.5) * 2, 0.75, 0, TAU);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+    };
+
     // ---- the wake: a foam band behind the board, widening and fading ----
     var drawWake = function (Lr, sy, fade) {
       var len = H * 0.9;
@@ -665,7 +757,7 @@
         tx /= tl; ty /= tl;
         var dd = Lr - i * STEP;
         pts.push({ x: xs[i], y: ys[i] - sy, py: i * STEP, nx: -ty, ny: tx, tx: tx, ty: ty,
-          sp: 1.4 + Math.min(9, dd * 0.028) + Math.sin(i * 0.2),
+          sp: (1.4 + Math.min(9, dd * 0.028) + Math.sin(i * 0.2)) * (tight() ? 0.5 : 1),
           al: Math.pow(1 - dd / len, 1.7) * fade });
       }
       ctx.save();
@@ -764,6 +856,7 @@
       var mf = clamp(0.45 + (sy + H * 0.5 - heroH * 0.6) / heroH, 0.45, 1);
       drawMarsh(sy, mf);
       drawSpecks(sy, mf);
+      drawCaps(sy, mf);
       drawIslands(sy, 1);
 
       var linked = false;
@@ -774,15 +867,23 @@
         var e = clamp(sy / (H * 0.8), 0, 1);
         e = e * e * (3 - 2 * e);
         var Lt = lengthAt(sy + startY + (H * 0.32 - startY) * e);
+        // Loosely: the rider eases after the scroll, a little behind on a fast
+        // flick and caught up within a moment; the speed cap grows with the
+        // gap, so they never fall far back. Far off, they skip ahead.
         if (cur < 0 || reduce) cur = Lt;
-        else cur += (Lt - cur) * Math.min(1, dt * 5);
-        var size = 0.9;
+        else {
+          var lag = Lt - cur;
+          if (Math.abs(lag) > H) { cur = Lt - (lag > 0 ? 1 : -1) * H * 0.5; lag = Lt - cur; }
+          var vmax = (600 + Math.abs(lag) * 3) * dt;
+          cur += clamp(lag * Math.min(1, dt * 5), -vmax, vmax);
+        }
+        var size = tight() ? 0.7 : 0.9;
 
-        drawWake(cur, sy, fade);
+        drawWake(cur, sy, fade * (tight() ? 0.6 : 1));
 
         // gusts, in the margins
         if (!reduce) {
-          var want = gustCount();
+          var want = tight() ? 0 : gustCount();
           while (gusts.length < want) gusts.push(spawn({}, true));
           gusts.length = want;
           ctx.lineCap = 'round';
@@ -833,20 +934,26 @@
         }
         var sweep = reduce ? 0 : Math.sin(clock * 0.8) * 0.08 + Math.sin(clock * 2.3) * 0.03;
         var lane = clamp((rx - W / 2) / Math.max(1, W / 2 - margin * 0.52), -1, 1);
-        var sideA = lane >= 0 ? 0.16 + windAng(pyR, 1) : -0.16 + windAng(pyR, -1);
-        sideA *= Math.min(1, Math.abs(lane) * 1.6);
+        // the same wind on both sides: down-right of the rider on the right,
+        // and on the left parked down-left, near the edge of the wind window,
+        // so it stays off the content
+        var sideA = lane >= 0 ? WIND + 0.16 : WIND - 0.95;
         var across = Math.abs(Math.cos(head));               // 1 when riding sideways
-        var lead = clamp(Math.atan2(Math.cos(head), Math.sin(head)), -1.25, 1.25);
+        // leading the rider, but never out of the wind window
+        var lead = clamp(Math.atan2(Math.cos(head), Math.sin(head)), WIND - 1.35, 1.25);
         var aimA = sideA + (lead - sideA) * clamp((across - 0.35) / 0.4, 0, 1);
         if (kAng === null || reduce) kAng = aimA;
         else kAng += (aimA - kAng) * Math.min(1, dt * 2.5);
         var ang = kAng + sweep + ko;
-        var R = clamp(margin * 0.55, 56, 100) + (reduce ? 0 : Math.sin(clock * 1.7) * 2 + Math.min(6, Math.abs(push) * 24));
+        var R = (tight() ? 30 : clamp(margin * 0.55, 56, 100)) + (reduce ? 0 : Math.sin(clock * 1.7) * 2 + Math.min(6, Math.abs(push) * 24));
         // keep the kite on screen
         var lim = 26 * size;                    // the kite clear of the edge
         for (var tries = 0; tries < 12; tries++) {
           var kx = rx + Math.sin(ang) * R;
-          if (kx > W - lim) ang -= 0.1; else if (kx < lim) ang += 0.1; else break;
+          if (kx > W - lim) ang -= 0.1;
+          else if (kx < lim) ang += 0.1;
+          else if (!tight() && rx < margin && kx > margin - lim) ang -= 0.1;   // left lane: off the content
+          else break;
         }
         var kd = { x: Math.sin(ang), y: Math.cos(ang) };
 
@@ -902,7 +1009,8 @@
 
         // the link's box: rider, lines and kite, kept to the margin they are in
         var lx0 = Math.min(r.x, K.x) - 16, lx1 = Math.max(r.x, K.x) + 16;
-        if (rx > W / 2) lx0 = Math.max(lx0, W - margin + 6); else lx1 = Math.min(lx1, margin - 6);
+        var inset = tight() ? -12 : 6;          // a tight margin lets it reach a little in
+        if (rx > W / 2) lx0 = Math.max(lx0, W - margin + inset); else lx1 = Math.min(lx1, margin - inset);
         placeLink(Math.max(0, lx0), Math.min(r.y, K.y) - 16, Math.min(W, lx1), Math.max(r.y, K.y) + 16);
         linked = true;
       }
