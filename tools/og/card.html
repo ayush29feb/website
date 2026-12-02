@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Link preview card</title>
+<!--
+  Composes images/og-card.png, the site's link preview (1200 x 630).
+  Open it from the dev server (python3 .claude/serve.py 8777, then
+  http://localhost:8777/tools/og/card.html) and use "Download PNG".
+  Sources: images/ayush.png, images/tiny-world-model.png, and
+  tools/og/hyperscape-room.jpg (a frame of images/hyperscape.mp4 at 52.5 s).
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&display=swap" rel="stylesheet" />
+<style>
+  body { margin: 0; padding: 24px; background: #2a2b2e; font: 14px Inter, sans-serif; color: #eee; }
+  canvas { display: block; width: 1200px; height: 630px; box-shadow: 0 10px 40px rgba(0,0,0,.4); }
+  a { color: #e2906a; display: inline-block; margin-top: 14px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1200" height="630"></canvas>
+<a id="dl" download="og-card.png" href="#">Download PNG</a>
+<script>
+(async function () {
+  var c = document.getElementById('c'), x = c.getContext('2d');
+  var load = function (src) {
+    return new Promise(function (ok, no) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = no; i.src = src; });
+  };
+  await Promise.all(['250 88px Inter', '300 28px Inter', '600 14px Inter', '500 18px Inter'].map(function (f) {
+    return document.fonts.load(f);
+  }));
+  var room = await load('hyperscape-room.jpg');
+  var game = await load('../../images/tiny-world-model.png');
+  var face = await load('../../images/ayush.png');
+
+  var BG = '#111214', INK = '#eceae6', SOFT = '#abb0b6', MUTE = '#8b9097', ACC = '#e2906a';
+  x.fillStyle = BG; x.fillRect(0, 0, 1200, 630);
+
+  var rr = function (X, Y, w, h, r) {
+    x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r);
+    x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath();
+  };
+  // an image covering a rounded tile, cropped to fit
+  var tile = function (img, X, Y, w, h, r, opt) {
+    opt = opt || {};
+    x.save();
+    x.shadowColor = 'rgba(0,0,0,0.45)'; x.shadowBlur = 40; x.shadowOffsetY = 14;
+    rr(X, Y, w, h, r); x.fillStyle = '#000'; x.fill();
+    x.restore();
+    x.save();
+    rr(X, Y, w, h, r); x.clip();
+    var s = Math.max(w / img.width, h / img.height) * (opt.zoom || 1);
+    var dw = img.width * s, dh = img.height * s;
+    x.imageSmoothingEnabled = !opt.pixel;
+    x.drawImage(img, X + (w - dw) * (opt.ax == null ? 0.5 : opt.ax), Y + (h - dh) * (opt.ay == null ? 0.5 : opt.ay), dw, dh);
+    x.restore();
+    x.save();
+    rr(X + 0.5, Y + 0.5, w - 1, h - 1, r); x.strokeStyle = 'rgba(255,255,255,0.12)'; x.lineWidth = 1; x.stroke();
+    x.restore();
+  };
+  var chip = function (text, X, Y) {
+    x.save();
+    x.font = '600 13px Inter';
+    x.letterSpacing = '0.14em';
+    var w = x.measureText(text).width + 26;
+    rr(X, Y, w, 30, 15); x.fillStyle = 'rgba(17,18,20,0.78)'; x.fill();
+    x.strokeStyle = 'rgba(255,255,255,0.16)'; x.stroke();
+    x.fillStyle = INK; x.textBaseline = 'middle'; x.fillText(text, X + 13, Y + 16);
+    x.restore();
+  };
+
+  // the collage, back to front: the Hyperscape room, the game, the portrait
+  tile(room, 600, 54, 556, 300, 20, { ay: 0.55 });
+  chip('HYPERSCAPE', 620, 74);
+  tile(game, 870, 356, 300, 200, 16, { pixel: true });
+  chip('TINY-WORLD-MODEL', 888, 512);
+  x.save();
+  x.shadowColor = 'rgba(0,0,0,0.5)'; x.shadowBlur = 30; x.shadowOffsetX = 8;
+  x.drawImage(face, 520, 250, 380, 380);
+  x.restore();
+
+  // the words
+  x.textBaseline = 'alphabetic';
+  x.fillStyle = ACC; x.beginPath(); x.arc(70, 177, 4, 0, Math.PI * 2); x.fill();
+  x.font = '600 14px Inter'; x.letterSpacing = '0.16em'; x.fillStyle = MUTE;
+  x.fillText('META REALITY LABS · NEW YORK', 86, 182);
+  x.letterSpacing = '-0.035em';
+  x.font = '250 88px Inter'; x.fillStyle = INK;
+  x.fillText('Ayush', 62, 282);
+  x.fillText('Saraf', 62, 372);
+  x.letterSpacing = '-0.01em';
+  x.font = '300 26px Inter'; x.fillStyle = SOFT;
+  x.fillText('World models, Gaussian splats', 64, 432);
+  x.fillText('and video diffusion.', 64, 466);
+  x.font = '500 18px Inter'; x.fillStyle = ACC; x.letterSpacing = '0.01em';
+  x.fillText('ayushsaraf.com', 64, 560);
+
+  var url = c.toDataURL('image/png');
+  document.getElementById('dl').href = url;
+  window.cardReady = true;
+
+  // dev only: ?save=<port> posts the PNG to a local receiver
+  var port = new URLSearchParams(location.search).get('save');
+  if (port) {
+    var blob = await (await fetch(url)).blob();
+    await fetch('http://localhost:' + port + '/og-card.png', { method: 'POST', body: blob });
+    window.cardSaved = true;
+  }
+})();
+</script>
+</body>
+</html>
