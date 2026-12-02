@@ -63,7 +63,7 @@ order, colour), indexed by an instanced `uint` attribute holding the sort order.
 
 Scene sources:
 
-- **Capture (default)** — `data/ayush.splat`, a real 607k-gaussian capture of Ayush. It is streamed
+- **Capture** — `data/ayush.splat`, a real 607k-gaussian capture of Ayush. It is streamed
   (`startCapture()`): records are stored most-important first, so the first 5% already reads as the
   figure, and later chunks are appended with `growScene()`, which uploads only the new texture rows.
   It is a frontal capture with little depth (about a sixth of its height), so off-axis it shears
@@ -73,7 +73,8 @@ Scene sources:
 - **GTA style** — `data/ayush-gta.splat`, a stylised capture of the same pose. A tap on the figure
   toggles between the two (`CAPTURES`, `styles`). The second style streams in quietly 1.2 s after
   the first finishes (not under Save-Data or 2g); until then a tap is just the local burst.
-  `?style=gta` starts on it. The toggle is a crossfade: both scenes are thrown by the same burst
+  It is the default for now: at low resolution the real capture's eyes read oddly.
+  `?style=real` starts on the real one. The toggle is a crossfade: both scenes are thrown by the same burst
   (`uSwap` throws everything and holds it out a moment), the outgoing one fading out and the new
   one fading in across it (`uOpacity`, two draws). Each scene owns its texture, sort order and
   vertex array (`prepareScene()`), so both can be sorted and drawn in one frame. Under reduced

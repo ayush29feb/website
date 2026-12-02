@@ -2,6 +2,7 @@
 
 ## 2026-12-02 - Kiteboarding, and one menu
 
+- The hero opens on the GTA-style figure for now; a tap still switches to the real capture.
 - The hero figure renders sharper on retina screens and phones, so the eyes no longer smear. A
   device that can't keep up steps back down to the old resolution.
 - The kiteboarding link has a quiet grey underline instead of a dotted orange one that read as a

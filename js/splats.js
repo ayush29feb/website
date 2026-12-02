@@ -1470,11 +1470,12 @@
   // The featured captures (tools/ply_to_splat.py), already in portrait world
   // units: the real one, and the same figure in a GTA style. Records are
   // ordered most-important first, so a capture is uploaded as it streams in
-  // and the figure resolves while the rest downloads. ?style=gta starts with
-  // the second.
+  // and the figure resolves while the rest downloads. The GTA style is the
+  // default for now (the real capture's eyes read oddly at low resolution);
+  // ?style=real starts with the real one.
   var CAPTURES = ['data/ayush.splat', 'data/ayush-gta.splat'];
   var styles = [null, null], styleLoading = [false, false];
-  var first = params.get('style') === 'gta' ? 1 : 0;
+  var first = params.get('style') === 'real' ? 0 : 1;
 
   // The loaded style that is not on screen, if any.
   function otherStyle() {
