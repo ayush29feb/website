@@ -27,7 +27,8 @@
 - Removed the About paragraph describing the old photo-based splat portrait.
 - "Playable" in the nav and side rail is now "Tiny World Model" (anchor `#tiny-world-model`).
 - The Research section is now "Publications" (heading, nav and rail), without the subtitle.
-- Hero gains two focus tags under the bio: World Models, Gaussian Splatting; also a keywords meta tag.
+- Hero gains focus tags under the bio: World Models, Video Diffusion, Gaussian Splatting, 3D
+  Reconstruction; also a keywords meta tag.
 - The hero load-in is now a storm: the figure assembles from ash-coloured dust blown in from the
   right on curling turbulence, landing in patches and taking on its colour (a reversed
   disintegration), over 3.4 s, replacing the random fade. Each flake lands elastically: it carries
