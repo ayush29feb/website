@@ -21,6 +21,13 @@ The hero renders a real 3D Gaussian splat scene in WebGL2, written for this site
 - `tools/ply_to_splat.py` — converts a 3DGS `.ply` capture into the hero's `.splat` (numpy)
 - `.claude/serve.py` + `.claude/launch.json` — dev server that sends `Cache-Control: no-store`
 
+## Cache busting
+
+`index.html` loads `stylesheet.css`, `js/splats.js` and `js/site.js` with a `?v=YYYY-MM-DD` query.
+**Bump it whenever any of them changes.** GitHub Pages lets browsers cache them for 10 minutes, so
+without a new URL a phone can pair fresh HTML with stale CSS: the menu then renders unstyled, inline
+in the page.
+
 ## Running Locally
 
 ```bash

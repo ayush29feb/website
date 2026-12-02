@@ -17,6 +17,10 @@
 - Taps on the nav, the menu or any button or link over the hero no longer blast the splats.
 - The Hello section is gone: the page ends on Agents. The email stays in the footer and the menu;
   the reviewer and program-committee list went with it.
+- CSS and JS are loaded with a version query, so a phone can no longer pair the new page with a
+  cached old stylesheet (which showed the menu unstyled, inline in the page).
+- Removed Jon Barron's leftover template files (his photos, CVPR 2012 figures, font demo images and
+  the CVF logo); none were used by the page.
 
 ## 2026-12-01 - A real capture in the hero
 
