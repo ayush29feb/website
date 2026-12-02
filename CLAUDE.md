@@ -168,7 +168,8 @@ GL background.
       Keep it close: a long lag reads as broken.
     - The kite stays in the wind window: down-right in the right lane, parked down-left in the left
       (off the content), leading the rider mid-crossing. It never leaves the screen.
-    - Clicking the kiter opens Instagram: a transparent `.kiter-link` follows the rider and kite,
+    - Clicking the kiter opens one of three kiting reels on Instagram (`REELS`, picked at random
+      on each click): a transparent `.kiter-link` follows the rider and kite,
       clipped to the margin, so it is hidden mid-crossing and never covers content.
     - A foam wake trails behind. A gust passing near the kite shoves and rolls it on a spring.
     - A tight margin (`tight()`, under 78px: phones, small tablets) has no room for a lane: the

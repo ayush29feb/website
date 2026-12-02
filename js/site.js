@@ -814,7 +814,12 @@
     // of the tab order; the hero's own Instagram link is the accessible one.
     var kl = document.createElement('a');
     kl.className = 'kiter-link';
-    kl.href = 'https://www.instagram.com/ayush29feb/';
+    // one of the kiting reels, picked at random on every click
+    var REELS = ['https://www.instagram.com/reel/DaYlSQmhs5T/', 'https://www.instagram.com/reel/DTjCELJDFSZ/',
+      'https://www.instagram.com/reel/C4AZZq5OEZO/'];
+    var pickReel = function () { kl.href = REELS[Math.floor(Math.random() * REELS.length)]; };
+    pickReel();
+    kl.addEventListener('click', pickReel);
     kl.target = '_blank';
     kl.rel = 'noopener';
     kl.tabIndex = -1;
