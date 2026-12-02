@@ -89,8 +89,9 @@ the wind, spring back, with a small size pop). The press (`uMouse`, `uRipple`,
 `uRadius`) agitates the splats under the pointer in place: they shrink a little, so the cloud shows
 its grain, and tremble. Nothing is displaced radially, since pushing splats outward reads as the
 face swelling. Hover presses lightly, a held mouse button or a finger fully, and each click or touch
-sends one ring of agitation outward. Touch is read from window touch events so it works on phones
-without blocking scroll. During the reveal every gaussian keeps a fine tremor until the last flakes
+sends one ring of agitation outward. On phones a tap (short and nearly still, read from window touch
+events so scrolling is untouched) blows the splats around it away along the wind and brings them back
+on the reveal's own storm path (`uTap`: their progress `p` runs down to 0 and back to 1). During the reveal every gaussian keeps a fine tremor until the last flakes
 land (`buzz`), so early arrivals do not freeze while the rest blow in. Both move
 splats away from where the depth sort put them; that is acceptable for a scattering cloud. Both are
 off under `prefers-reduced-motion`.

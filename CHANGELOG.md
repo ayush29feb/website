@@ -24,7 +24,9 @@
   new camera paths. Trimmed to 5-8 s, 640 px, under 200 KB each.
 - The hero responds to the pointer like a cloud of particles: splats under it shrink a little and
   tremble in place (no outward push, which made the face look swollen); a click or a finger presses
-  harder and sends one ring of it outward. Works on phones. Off under reduced motion.
+  harder and sends one ring of it outward. Off under reduced motion.
+- On phones, tapping the hero blows the splats around your finger away and brings them back with
+  the same storm animation as the reveal. Scrolling over the hero does not trigger it.
 - While the storm reveal runs, every gaussian shimmers with a fine static tremor until the last
   flakes land, so early arrivals do not sit frozen.
 - Removed the About paragraph describing the old photo-based splat portrait.

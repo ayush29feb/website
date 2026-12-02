@@ -526,7 +526,8 @@
     'uniform vec3 uAsh;',               // colour of the dust before it settles
     'uniform int uMode;',
     'uniform vec3 uMouse;',             // press point, px from canvas centre; z = depth
-    'uniform vec4 uRipple;',            // ripple origin (px), age (s), strength
+    'uniform vec4 uRipple;',
+    'uniform vec4 uTap;',               // tap point (px), age (s), on/off            // ripple origin (px), age (s), strength
     'uniform float uRadius;',           // reach of the press, px
     'uniform float uTime;',
     'out vec4 vColor;',
@@ -554,6 +555,23 @@
     '  float lee = clamp(0.5 - q.x * 1.4, 0.0, 1.0);',
     '  float t0 = 0.30 * blot + 0.16 * lee + 0.14 * h;',
     '  float p = clamp((uReveal * 1.2 - t0) / (0.46 + 0.12 * h2), 0.0, 1.0);',
+    // Tap (phones): gaussians whose resting place is near the tap are blown
+    // off along the wind, then come back on the same storm path as the
+    // reveal, by running their progress p down to 0 and back up to 1. The
+    // edge of the region is ragged (per-gaussian threshold).
+    '  if (uTap.w > 0.5) {',
+    '    vec3 cf = (uView * vec4(F, 1.0)).xyz;',
+    '    if (-cf.z > 0.15) {',
+    '      vec2 sf = (2.0 * uFocal * cf.xy / -cf.z / uViewport + uShift) * 0.5 * uViewport;',
+    '      vec2 to = sf - uTap.xy;',
+    '      float w = exp(-dot(to, to) / (uRadius * uRadius * 1.9));',
+    '      if (w > 0.12 + 0.6 * h3) {',
+    '        float out_ = 1.0 - smoothstep(0.0, 0.32, uTap.z - 0.06 * h);',
+    '        float back = clamp((uTap.z - 0.45 - 0.35 * h2) / 0.75, 0.0, 1.0);',
+    '        p = min(p, max(out_, back));',
+    '      }',
+    '    }',
+    '  }',
     '  if (p <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
     '  vec3 P = F;',
     '  float settle = 1.0, pop = 0.0;',
@@ -733,6 +751,7 @@
     mode: gl.getUniformLocation(prog, 'uMode'),
     mouse: gl.getUniformLocation(prog, 'uMouse'),
     ripple: gl.getUniformLocation(prog, 'uRipple'),
+    tap: gl.getUniformLocation(prog, 'uTap'),
     radius: gl.getUniformLocation(prog, 'uRadius'),
     time: gl.getUniformLocation(prog, 'uTime')
   };
@@ -909,19 +928,28 @@
     aim(p); ptr.down = true; ripple(p);
   }, { passive: true });
   window.addEventListener('pointerup', function () { ptr.down = false; }, { passive: true });
+  // Touch: a tap (short, nearly still) blows the splats around it away and
+  // brings them back like the reveal. Scrolls and drags do nothing, so the
+  // page still scrolls freely over the hero.
+  var tap = { x: 0, y: 0, t: -1e9 }, touch0 = null;
   window.addEventListener('touchstart', function (e) {
-    var t = e.touches[0], p = toCanvas(t.clientX, t.clientY);
+    var t = e.touches[0];
+    touch0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: performance.now() } : null;
+  }, { passive: true });
+  window.addEventListener('touchend', function (e) {
+    var t = e.changedTouches[0];
+    if (!touch0 || !t) return;
+    var moved = Math.hypot(t.clientX - touch0.x, t.clientY - touch0.y);
+    var quick = performance.now() - touch0.t < 350;
+    touch0 = null;
+    if (moved > 12 || !quick) return;
+    var p = toCanvas(t.clientX, t.clientY);
     if (!p.inside) return;
-    aim(p); ptr.down = true; ripple(p);
+    var age = (performance.now() - tap.t) / 1000;
+    if (age < 1.7) return;                     // let the last one come back first
+    tap.x = p.x; tap.y = p.y; tap.t = performance.now();
   }, { passive: true });
-  window.addEventListener('touchmove', function (e) {
-    if (!ptr.down) return;
-    var t = e.touches[0], p = toCanvas(t.clientX, t.clientY);
-    ptr.x = p.x; ptr.y = p.y;
-  }, { passive: true });
-  function lift() { ptr.down = false; }
-  window.addEventListener('touchend', lift, { passive: true });
-  window.addEventListener('touchcancel', lift, { passive: true });
+  window.addEventListener('touchcancel', function () { touch0 = null; }, { passive: true });
   document.addEventListener('pointerleave', function () { ptr.hover = false; ptr.down = false; });
   window.addEventListener('blur', function () { ptr.hover = false; ptr.down = false; });
 
@@ -1207,6 +1235,8 @@
     var rAge = (now - press.rt) / 1000;
     gl.uniform3f(U.mouse, press.x, press.y, press.depth);
     gl.uniform4f(U.ripple, press.rx, press.ry, rAge, reduceMotion || rAge > 1.6 ? 0 : Math.exp(-rAge * 2.2));
+    var tAge = (now - tap.t) / 1000;
+    gl.uniform4f(U.tap, tap.x, tap.y, tAge, reduceMotion || tAge > 1.7 ? 0 : 1);
     gl.uniform1f(U.radius, Math.min(W, H) * 0.1 + 30 * dpr);
     gl.uniform1f(U.time, now / 1000);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
