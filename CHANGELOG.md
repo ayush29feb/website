@@ -34,6 +34,9 @@
   through its spot, springs back and pops slightly in size.
 - The hero camera drifts: a quicker, layered orbit within the same limits, a slight bob and a
   gentle push in and out, so the capture reads as 3D.
+- Personal agents are plain, well-spaced items instead of tilted cards: title and description
+  always visible, links fade in on hover. The scroll-driven "front sheet" script is gone. Subtitle:
+  "Apps I built to make my personal agents more effective."
 
 ## 2026-11-30 - Copy audit
 

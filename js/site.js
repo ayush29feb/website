@@ -62,66 +62,6 @@
     });
   }
 
-  /* ----------------------------------------------------- project scatter */
-
-  // The side projects keep the simple in-flow scatter: nearest to the middle
-  // of the viewport comes forward.
-  var scatter = document.querySelector('.scatter');
-  if (scatter && !reduce) {
-    var sheets = [].slice.call(scatter.querySelectorAll('.paper'));
-    var hovering = null;
-    var sTicking = false;
-    var canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
-
-    var apply = function (el) {
-      scatter.classList.toggle('has-front', !!el);
-      sheets.forEach(function (s) { s.classList.toggle('is-front', s === el); });
-    };
-
-    var pick = function () {
-      sTicking = false;
-      if (hovering) return;
-      var mid = window.innerHeight / 2;
-      var box = scatter.getBoundingClientRect();
-      if (box.bottom < 80 || box.top > window.innerHeight - 80) {
-        apply(null);
-        return;
-      }
-      var best = null, bestD = Infinity;
-      for (var i = 0; i < sheets.length; i++) {
-        var r = sheets[i].getBoundingClientRect();
-        var d = Math.abs(r.top + r.height / 2 - mid);
-        if (d < bestD) { bestD = d; best = sheets[i]; }
-      }
-      apply(bestD < window.innerHeight * 0.42 ? best : null);
-    };
-
-    var onSScroll = function () {
-      if (sTicking) return;
-      sTicking = true;
-      requestAnimationFrame(pick);
-    };
-
-    window.addEventListener('scroll', onSScroll, { passive: true });
-    window.addEventListener('resize', onSScroll, { passive: true });
-
-    if (canHover) {
-      sheets.forEach(function (s) {
-        s.addEventListener('mouseenter', function () { hovering = s; apply(s); });
-        s.addEventListener('mouseleave', function () {
-          if (hovering === s) hovering = null;
-          onSScroll();
-        });
-      });
-    }
-
-    sheets.forEach(function (s) {
-      s.addEventListener('focusin', function () { apply(s); });
-    });
-
-    pick();
-  }
-
   /* --------------------------------------------------------- play frame */
 
   // Each demo page lays out the same way, but its game card's height depends on

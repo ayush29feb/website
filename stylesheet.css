@@ -661,20 +661,64 @@ h1 {
   .cite-figure { grid-column: 1 / span 12; }
 }
 
-/* ------------------------------------------------------------- scatter -- */
+/* -------------------------------------------------------------- agents -- */
 
-/* Papers lie loosely stacked rather than on a grid. Whichever sheet is nearest
-   the middle of the viewport is brought forward by js/site.js (.is-front), so
-   the effect works on touch, where there is no hover. */
+/* Personal agents: bare items on the page, not cards. No frame, tilt or
+   shadow; just the mark, the title and one line, with the links fading in on
+   hover (always shown where there is no hover). The links keep their space,
+   so revealing them never moves anything. */
 
-.scatter {
-  column-count: 3;
-  column-gap: clamp(18px, 2.2vw, 30px);
-  perspective: 1400px;
+.agents {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: clamp(40px, 5vw, 64px) clamp(20px, 2.4vw, 32px);
+  align-items: start;
 }
 
-@media (max-width: 1000px) { .scatter { column-count: 2; } }
-@media (max-width: 680px) { .scatter { column-count: 1; max-width: 460px; margin: 0 auto; } }
+.agent { grid-column: span 12; }
+
+@media (min-width: 680px) {
+  .agent { grid-column: span 6; }
+}
+
+@media (min-width: 1000px) {
+  .agent:nth-child(odd) { grid-column: 1 / span 5; }
+  .agent:nth-child(even) { grid-column: 7 / span 5; }
+}
+
+.agent .paper-shot { margin-bottom: 16px; }
+.agent .paper-shot svg { transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.agent:hover .paper-shot svg { transform: scale(1.05); }
+
+.agent h3 {
+  font-size: clamp(17px, 1.5vw, 20px);
+  font-weight: 400;
+  line-height: 1.3;
+  letter-spacing: -0.022em;
+}
+
+.agent h3 a { transition: color 0.2s ease; }
+.agent:hover h3 a,
+.agent:focus-within h3 a { color: var(--accent); }
+
+.agent .blurb { max-width: 44ch; }
+
+.agent .work-links {
+  margin-top: 12px;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition: opacity 0.3s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.agent:hover .work-links,
+.agent:focus-within .work-links {
+  opacity: 1;
+  transform: none;
+}
+
+@media (hover: none) {
+  .agent .work-links { opacity: 1; transform: none; }
+}
 
 .paper {
   position: relative;
@@ -823,14 +867,6 @@ h1 {
 .work-links a { color: var(--accent); }
 .work-links a:hover { box-shadow: inset 0 -1px 0 0 currentColor; }
 
-/* brought forward: straightened, detail open */
-.paper.is-front {
-  z-index: 6;
-  transform: rotate(0deg) translateY(calc(var(--drift, 0px) - 4px));
-}
-
-.scatter.has-front .paper:not(.is-front) { opacity: 0.58; }
-
 :root[data-theme='dark'] .paper-more {
   box-shadow: 0 18px 30px -22px rgba(0, 0, 0, 0.9);
 }
@@ -840,7 +876,6 @@ h1 {
 @media (prefers-reduced-motion: reduce) {
   .paper, .more { transform: none; }
   .paper::before, .paper::after { display: none; }
-  .scatter.has-front .paper:not(.is-front) { opacity: 1; }
   .paper .paper-more {
     position: static;
     max-height: none;

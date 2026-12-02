@@ -125,8 +125,10 @@ Copy is deliberately short. Prefer one clear sentence to a paragraph.
   baseline, so it reads as a composition rather than a table. Authors and links unfold on hover from
   a panel that hangs below the thumbnail over the page, so opening one never reflows the grid. Under
   `@media (hover: none)` that panel is simply always open.
-- **Making — the flow scatter (`.scatter`).** Loosely tilted sheets in CSS columns; whichever is
-  nearest the middle of the viewport comes forward, with hover overriding where hover exists.
+- **Personal agents — plain items (`.agents`, `.agent`).** Not cards: no frame, tilt or shadow. A
+  12-column grid (5 + 5 with a gap at >=1000px). Mark, meta, title and one-line blurb always show;
+  the Live/GitHub links fade in on hover (always shown under `@media (hover: none)`) and keep their
+  space, so nothing moves.
 
 An earlier version of Research was a scroll-driven constellation (a sticky full-bleed stage that
 pulled one paper into focus at a time). It was dropped on purpose: it cost ~4.5 screens of scroll,
