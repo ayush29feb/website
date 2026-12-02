@@ -555,23 +555,6 @@
     '  float lee = clamp(0.5 - q.x * 1.4, 0.0, 1.0);',
     '  float t0 = 0.30 * blot + 0.16 * lee + 0.14 * h;',
     '  float p = clamp((uReveal * 1.2 - t0) / (0.46 + 0.12 * h2), 0.0, 1.0);',
-    // Tap (phones): gaussians whose resting place is near the tap are blown
-    // off along the wind, then come back on the same storm path as the
-    // reveal, by running their progress p down to 0 and back up to 1. The
-    // edge of the region is ragged (per-gaussian threshold).
-    '  if (uTap.w > 0.5) {',
-    '    vec3 cf = (uView * vec4(F, 1.0)).xyz;',
-    '    if (-cf.z > 0.15) {',
-    '      vec2 sf = (2.0 * uFocal * cf.xy / -cf.z / uViewport + uShift) * 0.5 * uViewport;',
-    '      vec2 to = sf - uTap.xy;',
-    '      float w = exp(-dot(to, to) / (uRadius * uRadius * 1.9));',
-    '      if (w > 0.12 + 0.6 * h3) {',
-    '        float out_ = 1.0 - smoothstep(0.0, 0.32, uTap.z - 0.06 * h);',
-    '        float back = clamp((uTap.z - 0.45 - 0.35 * h2) / 0.75, 0.0, 1.0);',
-    '        p = min(p, max(out_, back));',
-    '      }',
-    '    }',
-    '  }',
     '  if (p <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
     '  vec3 P = F;',
     '  float settle = 1.0, pop = 0.0;',
@@ -598,6 +581,34 @@
     '    vec2 r = vec2(q.x + off.x, q.z + off.z);',
     '    r = vec2(ca * r.x - sa * r.y, sa * r.x + ca * r.y);',
     '    P = uAxis.xyz + vec3(r.x, q.y + off.y, r.y);',
+    '  }',
+    // Tap / click: an explosion. Gaussians whose resting place is in a wide,
+    // ragged region around the tap are blasted outward, mostly away from the
+    // camera, some far off the figure, then ease back in one by one and land
+    // with the same elastic settle as the reveal. K is how far out each is.
+    '  if (uTap.w > 0.5) {',
+    '    vec3 cf = (uView * vec4(F, 1.0)).xyz;',
+    '    if (-cf.z > 0.15) {',
+    '      vec2 sf = (2.0 * uFocal * cf.xy / -cf.z / uViewport + uShift) * 0.5 * uViewport;',
+    '      vec2 to = sf - uTap.xy;',
+    '      float w = exp(-dot(to, to) / (uRadius * uRadius * 5.0));',
+    '      if (w > 0.06 + 0.5 * h3) {',
+    '        float tt = uTap.z;',
+    '        float o = clamp((tt - 0.04 * h) / (0.28 + 0.12 * h2), 0.0, 1.0);',
+    '        float outK = 1.0 - pow(1.0 - o, 3.0);',
+    '        float u = clamp((tt - 0.5 - 0.65 * h2) / (0.8 + 0.3 * h), 0.0, 1.0);',
+    '        float backK = u * u * (3.0 - 2.0 * u);',
+    '        float K = outK * (1.0 - backK);',
+    '        vec2 sd = length(to) > 0.5 ? normalize(to) : vec2(cos(h * 6.283), sin(h * 6.283));',
+    '        vec3 dc = normalize(vec3(sd + (vec2(h2, h3) - 0.5) * 1.2, -0.4 - 0.9 * h));',
+    '        vec3 dw = transpose(mat3(uView)) * dc;',
+    '        float far = (0.5 + 3.6 * h * h) * (0.6 + 0.8 * w);',
+    '        float wob = sin(u * 9.4) * (1.0 - u) * (1.0 - u) * step(0.001, u);',
+    '        P += dw * (far * K - 0.04 * wob);',
+    '        settle = min(settle, 1.0 - 0.85 * K);',
+    '        pop += 0.35 * wob;',
+    '      }',
+    '    }',
     '  }',
     '  float grow = smoothstep(0.0, 0.12, p) * mix(0.38, 1.0, settle) * (1.0 + pop);',
     // Static: until the last flakes land, every gaussian, landed or not,
@@ -927,7 +938,18 @@
     if (!p.inside) return;
     aim(p); ptr.down = true; ripple(p);
   }, { passive: true });
-  window.addEventListener('pointerup', function () { ptr.down = false; }, { passive: true });
+  var click0 = null;
+  window.addEventListener('pointerdown', function (e) {
+    if (e.pointerType !== 'touch') click0 = { x: e.clientX, y: e.clientY, t: performance.now() };
+  }, { passive: true });
+  window.addEventListener('pointerup', function (e) {
+    ptr.down = false;
+    if (!click0 || e.pointerType === 'touch') return;
+    var still = Math.hypot(e.clientX - click0.x, e.clientY - click0.y) < 5;
+    var quick = performance.now() - click0.t < 300;
+    click0 = null;
+    if (still && quick) blast(toCanvas(e.clientX, e.clientY));
+  }, { passive: true });
   // Touch: a tap (short, nearly still) blows the splats around it away and
   // brings them back like the reveal. Scrolls and drags do nothing, so the
   // page still scrolls freely over the hero.
@@ -943,12 +965,14 @@
     var quick = performance.now() - touch0.t < 350;
     touch0 = null;
     if (moved > 12 || !quick) return;
-    var p = toCanvas(t.clientX, t.clientY);
+    blast(toCanvas(t.clientX, t.clientY));
+  }, { passive: true });
+  function blast(p) {
     if (!p.inside) return;
     var age = (performance.now() - tap.t) / 1000;
-    if (age < 1.7) return;                     // let the last one come back first
+    if (age < 2.3) return;                     // let the last one come back first
     tap.x = p.x; tap.y = p.y; tap.t = performance.now();
-  }, { passive: true });
+  }
   window.addEventListener('touchcancel', function () { touch0 = null; }, { passive: true });
   document.addEventListener('pointerleave', function () { ptr.hover = false; ptr.down = false; });
   window.addEventListener('blur', function () { ptr.hover = false; ptr.down = false; });
@@ -969,10 +993,11 @@
     lastX = e.clientX; lastY = e.clientY;
     canvas.setPointerCapture(e.pointerId);
     canvas.classList.add('is-grabbing');
-    autoRotate = false;
   });
   canvas.addEventListener('pointermove', function (e) {
     if (!dragging || e.pointerId !== pointerId) return;
+    if (e.clientX === lastX && e.clientY === lastY) return;
+    autoRotate = false;                        // a real drag takes over the camera
     cam.tAz = clampAz(cam.tAz - (e.clientX - lastX) * 0.0062);
     cam.tEl = clampEl(cam.tEl + (e.clientY - lastY) * 0.0052);
     lastX = e.clientX; lastY = e.clientY;
@@ -1236,7 +1261,7 @@
     gl.uniform3f(U.mouse, press.x, press.y, press.depth);
     gl.uniform4f(U.ripple, press.rx, press.ry, rAge, reduceMotion || rAge > 1.6 ? 0 : Math.exp(-rAge * 2.2));
     var tAge = (now - tap.t) / 1000;
-    gl.uniform4f(U.tap, tap.x, tap.y, tAge, reduceMotion || tAge > 1.7 ? 0 : 1);
+    gl.uniform4f(U.tap, tap.x, tap.y, tAge, reduceMotion || tAge > 2.4 ? 0 : 1);
     gl.uniform1f(U.radius, Math.min(W, H) * 0.1 + 30 * dpr);
     gl.uniform1f(U.time, now / 1000);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);

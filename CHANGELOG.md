@@ -25,8 +25,9 @@
 - The hero responds to the pointer like a cloud of particles: splats under it shrink a little and
   tremble in place (no outward push, which made the face look swollen); a click or a finger presses
   harder and sends one ring of it outward. Off under reduced motion.
-- On phones, tapping the hero blows the splats around your finger away and brings them back with
-  the same storm animation as the reveal. Scrolling over the hero does not trigger it.
+- Tapping the hero (or a quick click on desktop) explodes it: splats in a wide region around the
+  tap blast far out across the hero, then ease back in one by one and land elastically, about 2 s in
+  all. Scrolling does not trigger it, and a click no longer stops the camera drift.
 - While the storm reveal runs, every gaussian shimmers with a fine static tremor until the last
   flakes land, so early arrivals do not sit frozen.
 - Removed the About paragraph describing the old photo-based splat portrait.
