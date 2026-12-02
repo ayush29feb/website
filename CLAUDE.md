@@ -87,6 +87,12 @@ In `portraitMode` the camera always aims at, and orbits, the figure's own centre
 placed on the page by a screen-space shift (`uShift`) computed in `framing()`. Do not move it by
 aiming the camera elsewhere — that slides the figure across the screen as it sways and views it
 obliquely.
+
+The canvas lives inside `.hero` (which clips it) and stops at the top of the render-mode toggle
+row (`--foot`), so the figure fades out just above the toggle at every size and never spills into
+Hyperscape. The hero slides up under the transparent nav (`--nav-h`) so its backdrop runs to the
+top of the page. A stray `}` above `.hero` once dropped the whole rule, and the canvas then sized
+to the viewport: on a big screen the figure ran down the page.
 - **Photo** — `buildPortrait()` turns `images/ayush.png` into splats: one gaussian per sampled
   opaque pixel on a dome + luminance relief, with a sparse darker shell behind. The fallback when
   the capture cannot be fetched, or via `?scene=photo`.

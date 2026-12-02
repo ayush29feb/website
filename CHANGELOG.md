@@ -2,6 +2,7 @@
 
 ## 2026-12-02 - Kiteboarding, and one menu
 
+- On a big screen the portrait stays in the hero and ends just above the render toggle, instead of running down the page.
 - On a laptop the sections are tighter. Hyperscape puts the hands-on videos beside the film, which
   now ends level with them; the video models section sets its text beside AVM's clips;
   publications become three by three, with the links appearing over each thumbnail.
