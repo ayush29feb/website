@@ -15,7 +15,7 @@ The hero renders a real 3D Gaussian splat scene in WebGL2, written for this site
 - `index.html` — the whole page: hero, Hyperscape, Video models, Tiny World Model, Publications, Agents
 - `stylesheet.css` — design tokens plus all layout; light-first with a dark theme
 - `js/splats.js` — the Gaussian splat renderer (see below)
-- `js/site.js` — theme toggle, section menu, scroll reveals, side rail, lazy video playback
+- `js/site.js` — theme toggle, section menu, kite & wind background, scroll reveals, lazy video playback
 - `images/` — photos, publication media (mp4), and `images/posters/` thumbnails
 - `data/` — BibTeX files for publications, and `ayush.splat`, the hero capture
 - `tools/ply_to_splat.py` — converts a 3DGS `.ply` capture into the hero's `.splat` (numpy)
@@ -110,10 +110,11 @@ Framing is computed from the canvas aspect in `framing()`, not from breakpoints 
 has a narrow horizontal field, so the camera must pull back. Wide viewports also push the subject
 right of centre to clear space for the headline.
 
-On phones and portrait tablets the hero is **stacked**: the canvas is a stage (`--stage`) above the
-copy, which sits on plain background, so text never lies over the capture (in dark mode a light
-shirt behind white text is unreadable). The stylesheet sets `--stacked: 1` on `.hero` in that media
-query and `framing()` reads it to centre the figure (band 0). Side by side, the lede is capped so it
+On phones (≤760px) the hero is **stacked**: the canvas is a stage (`--stage`) above the copy, and
+the copy rises about 118px into it. A gradient scrim and a `--bg` text-shadow halo keep the
+headline readable where it overlaps the figure (in dark mode a light shirt sits behind white text).
+The stylesheet sets `--stacked: 1` on `.hero` in that media query and `framing()` reads it to
+centre the figure (band 0). Tablets and narrow desktop windows stay side by side. Side by side, the lede is capped so it
 clears the figure; check 812×375, 1024×768 and 1440×900 after changing the hero copy.
 
 Note: the wheel only zooms with ctrl/cmd held (that is also what a trackpad pinch sends). Plain
@@ -134,14 +135,31 @@ GL background.
   coloured band against the hero.
 - Text tokens meet WCAG AA on `--bg` in both themes (`--ink-mute` is the floor, about 4.5:1 light
   and 5.8:1 dark). Don't lighten them; dim decoration with opacity on non-text only.
-- The nav holds the name, a few section links (fewer as it narrows; none under 560px), the theme
-  toggle and the **menu**. Socials live beside the hero's pills, and in the menu's footer.
+- The nav holds only the name, the theme toggle and the **menu**, the same at every width. There
+  are no inline section links and no side rail. Socials live beside the hero's pills, and in the
+  menu's footer.
 - The menu (`#menu`, `js/site.js`) is a full-screen index: it blooms out of its button as a
   clip-path circle, titles assemble from scattered letters on the reveal's elastic easing, the
   current section carries an accent dot, and on a pointer device a preview of the section trails
-  the cursor behind the titles (touch rows show a thumbnail instead). `m` opens it, `1`–`5` jump,
+  the cursor behind the titles (touch rows show a thumbnail instead). The first row is About (`00`, back
+  to the hero). `m` opens it, `0`–`5` jump,
   arrows move, `esc` closes. Taps on it, and on any control over the hero, never blast the splats
   (`offCloud()` in `js/splats.js`). Adding a section means adding a row there too.
+- Behind the page, the **kite & wind** canvas (`.windfield`, `js/site.js`) is fixed at
+  `z-index: -1`.
+  - A dashed stream meanders down the margins, with a stop beside each section and a loop on every
+    other leg. It crosses the page only in the whitespace below a section's content.
+  - A kiteboarder rides it as you scroll, drawn from real kiting:
+    - The kite is a C-arc (a leading-edge tube, canopy and struts) on four lines, 40–70° up and
+      ahead of the rider.
+    - The rider is hooked in at the waist and leans back, with spray off the board's tail.
+    - Near an edge the rider faces into the page; mid-crossing they ride the way they cross, with
+      the kite going overhead to change direction.
+  - Gusts blow in directions that vary down the page (`windAng`). The kite sits on a spring: a
+    gust passing close shoves and rolls it, and loads the lines (less sag).
+  - On phones the kite is drawn at 60% so it reads behind text.
+  - The route is rebuilt from section geometry on resize, load and font load. Only on-screen
+    samples are drawn each frame. Under reduced motion it is static and redrawn on scroll.
 - Layout is a 12-column grid used asymmetrically (section label in columns 1–3, content from 4).
   Avoid uniform card grids; mix spans.
 

@@ -1153,7 +1153,7 @@
     },
     capture: {
       center: [0.095, -0.012],
-      halfW: [0.8, 0.86, 0.95], near: [2.5, 3.0, 2.3], x: [0.095, -0.55, -0.64], lift: [0.14, 0.0, 0.04],
+      halfW: [0.8, 0.86, 0.95], near: [2.5, 3.0, 2.3], x: [0.095, -0.55, -0.64], lift: [0.0, 0.0, 0.04],
       sway: [0.11, 0.035, 0.035], azLimit: 0.2, el: [-0.06, 0.14]
     }
   };
@@ -1166,8 +1166,8 @@
     var tanY = Math.tan(FOV * 0.5);
     var tanX = tanY * (w / h);
 
-    // stacked (phones, portrait tablets): the canvas is a stage above the copy,
-    // so the figure is centred; otherwise it sits right of the headline
+    // stacked (phones): the canvas is a stage above the copy, so the figure is
+    // centred; otherwise it sits right of the headline
     var stacked = getComputedStyle(canvas.parentElement).getPropertyValue('--stacked').trim() === '1';
     var band = stacked ? 0 : w >= 1000 ? 2 : 1;
     var F = FRAMES[figure];

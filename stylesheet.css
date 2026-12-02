@@ -174,27 +174,6 @@ a { color: inherit; text-decoration: none; }
   letter-spacing: -0.015em;
 }
 
-.nav-in nav {
-  display: flex;
-  gap: 2px;
-  align-items: center;
-}
-
-.nav-in nav a {
-  padding: 8px 13px;
-  border-radius: 10px;
-  font-size: 14px;
-  white-space: nowrap;
-  font-weight: 400;
-  color: var(--ink-soft);
-  transition: color 0.2s ease, background 0.2s ease;
-}
-
-.nav-in nav a:hover {
-  color: var(--ink);
-  background: var(--line-soft);
-}
-
 .theme-btn {
   display: grid;
   place-items: center;
@@ -221,24 +200,9 @@ a { color: inherit; text-decoration: none; }
 :root[data-theme='dark'] .theme-btn .sun { display: none; }
 :root[data-theme='dark'] .theme-btn .moon { display: block; }
 
-@media (max-width: 1040px) {
-  .nav-hide { display: none; }
-}
-
 @media (max-width: 700px) {
   .nav-in { height: 58px; gap: 2px; }
-  .nav-in nav { gap: 0; }
-  .nav-in nav a { padding: 7px 9px; font-size: 13.5px; }
   .theme-btn { width: 32px; height: 32px; margin-left: 2px; }
-}
-
-@media (max-width: 440px) {
-  .nav-in nav a[href='#hyperscape'] { display: none; }
-}
-
-/* Phones navigate with the menu alone. */
-@media (max-width: 560px) {
-  .nav-in nav { display: none; }
 }
 
 .sr-only {
@@ -297,8 +261,7 @@ a { color: inherit; text-decoration: none; }
 .menu-open .menu-icon i:nth-child(2) { top: 9.25px; right: 3px; transform: rotate(-45deg); }
 
 @media (max-width: 700px) {
-  .menu-word { display: none; }
-  .menu-btn { width: 36px; padding: 0; justify-content: center; margin-left: 6px; }
+  .menu-btn { height: 32px; margin-left: 6px; padding: 0 6px 0 12px; gap: 8px; }
 }
 
 /* ---------------------------------------------------------------- menu -- */
@@ -333,7 +296,6 @@ a { color: inherit; text-decoration: none; }
 
 .menu-open { overflow: hidden; }
 .menu-open .nav { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.menu-open .rail { opacity: 0; pointer-events: none; }
 
 .menu-list {
   position: relative;
@@ -754,14 +716,16 @@ h1 {
   .hero-lede { max-width: 24ch; }
 }
 
-/* Stacked on phones and portrait tablets: the figure gets its own stage and
-   the copy sits on plain background below it, so text never lies over the
-   capture. js/splats.js reads --stacked to frame the figure for it. */
-@media (max-width: 760px), (max-width: 1100px) and (max-aspect-ratio: 4/5) {
+/* Stacked on phones: the figure gets its own stage at the top and the copy
+   rises a little way into its lower edge. A scrim fades the figure out under
+   the copy and the headline carries a soft halo of the background, so the
+   text keeps its contrast over the capture in both themes. js/splats.js
+   reads --stacked to centre the figure. */
+@media (max-width: 760px) {
   .hero {
     --stacked: 1;
-    --stage: clamp(300px, 56vh, 620px);
-    --stage: clamp(300px, 56svh, 620px);
+    --stage: clamp(320px, 60vh, 500px);
+    --stage: clamp(320px, 60svh, 500px);
     min-height: 0;
     justify-content: flex-start;
   }
@@ -769,15 +733,21 @@ h1 {
   .hero::after {
     bottom: auto;
     height: var(--stage);
-    background: linear-gradient(to top, var(--bg) 9%, color-mix(in srgb, var(--bg) 72%, transparent) 22%, transparent 44%);
+    background: linear-gradient(to top,
+      var(--bg) 4%,
+      color-mix(in srgb, var(--bg) 90%, transparent) 18%,
+      color-mix(in srgb, var(--bg) 55%, transparent) 32%,
+      transparent 50%);
   }
-  .hero-copy { padding-top: calc(var(--stage) - 40px); }
-  .hud { top: 84px; }
+  .hero-copy { padding-top: calc(var(--stage) - 118px); }
+  .hero-eyebrow, .hero-copy h1 {
+    text-shadow: 0 0 18px var(--bg), 0 0 6px var(--bg), 0 0 2px var(--bg);
+  }
 }
 
-/* Side by side but narrow (landscape phones, small laptops): keep the copy in
-   the left half so it clears the figure. */
-@media (min-width: 761px) and (max-width: 1199px) and (min-aspect-ratio: 4/5) {
+/* Side by side but narrow (landscape phones, tablets, small windows): keep the
+   copy in the left half so it sits beside the figure. */
+@media (min-width: 761px) and (max-width: 1199px) {
   .hero-lede { max-width: 26ch; }
   h1 { font-size: clamp(44px, 6.4vw, 96px); }
 }
@@ -1556,59 +1526,29 @@ button.play-cta:hover { background: rgba(10, 10, 10, 0.9); }
 .foot nav { display: flex; gap: 20px; flex-wrap: wrap; }
 .foot a:hover { color: var(--accent); }
 
-/* ----------------------------------------------------------------- rail -- */
+/* -------------------------------------------------------- kite & wind -- */
 
-.rail {
+/* A fixed canvas behind everything (z-index -1 in the root stacking context,
+   above the page background): text, media and the hero always paint over it. */
+.windfield {
   position: fixed;
-  left: 26px;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 30;
-  display: none;
-  flex-direction: column;
-  gap: 16px;
-}
-
-@media (min-width: 1480px) {
-  .rail { display: flex; }
-}
-
-.rail a {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-mute);
-  opacity: 0.5;
-  transition: opacity 0.3s ease, color 0.3s ease;
-}
-
-.rail a::before {
-  content: '';
-  width: 14px;
-  height: 1px;
-  background: currentColor;
-  transition: width 0.3s ease;
-}
-
-.rail a:hover { opacity: 1; }
-
-/* the constellation is full-bleed: the rail gets out of its way */
-.rail.is-dim {
-  opacity: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
   pointer-events: none;
-  transition: opacity 0.4s ease;
 }
 
-.rail a.on {
-  opacity: 1;
-  color: var(--accent);
+.windfield-measure {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
 }
 
-.rail a.on::before { width: 26px; }
+@media print {
+  .windfield { display: none; }
+}
 
 /* ------------------------------------------------------------- reveals -- */
 
