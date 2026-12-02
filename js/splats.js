@@ -599,9 +599,9 @@
     '                 + 0.2 * sin(F.x * 23.0 - F.y * 19.0 + F.z * 13.0);',
     '        float amt = w * (0.15 + 0.7 * h * h) * (0.45 + 1.1 * ns);',
     '        float tt = uTap.z;',
-    '        float o = clamp((tt - 0.04 * h) / (0.28 + 0.12 * h2), 0.0, 1.0);',
+    '        float o = clamp((tt - 0.03 * h) / (0.2 + 0.08 * h2), 0.0, 1.0);',
     '        float outK = 1.0 - pow(1.0 - o, 3.0);',
-    '        float u = clamp((tt - 0.45 - 0.6 * h2) / (0.75 + 0.3 * h), 0.0, 1.0);',
+    '        float u = clamp((tt - 0.2 - 0.12 * h2) / (0.6 + 0.2 * h), 0.0, 1.0);',
     '        float backK = u * u * (3.0 - 2.0 * u);',
     '        float K = outK * (1.0 - backK);',
     '        vec2 sd = length(to) > 0.5 ? normalize(to) : vec2(cos(h * 6.283), sin(h * 6.283));',
@@ -978,7 +978,7 @@
   function blast(p) {
     if (!p.inside) return;
     var age = (performance.now() - tap.t) / 1000;
-    if (age < 2.3) return;                     // let the last one come back first
+    if (age < 1.2) return;                     // let the last one come back first
     tap.x = p.x; tap.y = p.y; tap.t = performance.now();
   }
   window.addEventListener('touchcancel', function () { touch0 = null; }, { passive: true });
@@ -1269,7 +1269,7 @@
     gl.uniform3f(U.mouse, press.x, press.y, press.depth);
     gl.uniform4f(U.ripple, press.rx, press.ry, rAge, reduceMotion || rAge > 1.6 ? 0 : Math.exp(-rAge * 2.2));
     var tAge = (now - tap.t) / 1000;
-    gl.uniform4f(U.tap, tap.x, tap.y, tAge, reduceMotion || tAge > 2.4 ? 0 : 1);
+    gl.uniform4f(U.tap, tap.x, tap.y, tAge, reduceMotion || tAge > 1.3 ? 0 : 1);
     gl.uniform1f(U.radius, Math.min(W, H) * 0.1 + 30 * dpr);
     gl.uniform1f(U.time, now / 1000);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);

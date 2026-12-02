@@ -27,7 +27,7 @@
   harder and sends one ring of it outward. Off under reduced motion.
 - Tapping the hero (or a quick click on desktop) explodes it: how far each splat flies falls off as
   a wide gaussian from the tap, with noise so the burst is ragged, and each wanders while out before
-  easing back in and landing elastically, about 2 s in all. Scrolling does not trigger it, and a click no longer stops the camera drift.
+  coming straight back and landing elastically, about 1 s in all. Scrolling does not trigger it, and a click no longer stops the camera drift.
 - While the storm reveal runs, every gaussian shimmers with a fine static tremor until the last
   flakes land, so early arrivals do not sit frozen.
 - Removed the About paragraph describing the old photo-based splat portrait.
