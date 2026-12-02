@@ -314,6 +314,28 @@ h1 {
 
 .hero-lede strong { font-weight: 550; }
 
+.hero-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: clamp(18px, 2.6vh, 26px) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hero-tags li {
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 450;
+  letter-spacing: -0.005em;
+  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
 .hero-foot {
   position: relative;
   z-index: 2;

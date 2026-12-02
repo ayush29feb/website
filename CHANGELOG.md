@@ -27,6 +27,7 @@
 - Removed the About paragraph describing the old photo-based splat portrait.
 - "Playable" in the nav and side rail is now "Tiny World Model" (anchor `#tiny-world-model`).
 - The Research section is now "Publications" (heading, nav and rail), without the subtitle.
+- Hero gains two focus tags under the bio: World Models, Gaussian Splatting; also a keywords meta tag.
 
 ## 2026-11-30 - Copy audit
 
