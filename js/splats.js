@@ -525,9 +525,9 @@
     'uniform vec4 uAxis;',              // figure base (x, y, z) and height
     'uniform vec3 uAsh;',               // colour of the dust before it settles
     'uniform int uMode;',
-    'uniform vec3 uMouse;',             // cursor, px from canvas centre; z = strength
-    'uniform vec2 uMouseVel;',          // cursor velocity, px
-    'uniform float uRadius;',           // reach of the disturbance, px
+    'uniform vec3 uMouse;',             // press point, px from canvas centre; z = depth
+    'uniform vec4 uRipple;',            // ripple origin (px), age (s), strength
+    'uniform float uRadius;',           // reach of the press, px
     'uniform float uTime;',
     'out vec4 vColor;',
     'out vec2 vCorner;',
@@ -603,26 +603,26 @@
     '  vec2 e2 = vec2(-e1.y, e1.x);',
     '  vec2 ndc = vec2(2.0 * uFocal.x * cam.x / z / uViewport.x,',
     '                  2.0 * uFocal.y * cam.y / z / uViewport.y);',
-    // Cursor wake: splats near the pointer are blown outward, swirled and
-    // dragged along its motion, shrinking as they go; each gets its own
-    // random weight so the edge frays instead of moving as a disc. It is a
-    // pure function of the cursor, so the figure re-forms as the push eases.
+    // Press: the figure is a soft cloud. Splats under the pointer part a
+    // little (pushed outward in proportion to their distance, so the centre
+    // stays put and a shallow dent forms) and thin out, as if pressed back
+    // into the cloud. A tap or click also sends one faint ripple outward.
     '  vec2 disp = vec2(0.0); float f = 0.0;',
-    '  if (uMouse.z > 0.001) {',
+    '  if (uMouse.z > 0.001 || uRipple.w > 0.001) {',
     '    vec2 c = (ndc + uShift) * 0.5 * uViewport;',
+    '    float h = fract(sin(float(aIndex) * 12.9898) * 43758.5453);',
     '    vec2 off = c - uMouse.xy;',
     '    float d = length(off);',
-    '    float h = fract(sin(float(aIndex) * 12.9898) * 43758.5453);',
-    '    float rr = uRadius * (0.75 + 0.5 * h);',
-    '    f = exp(-d * d / (rr * rr)) * uMouse.z;',
     '    vec2 dir = d > 0.5 ? off / d : vec2(cos(h * 6.283), sin(h * 6.283));',
-    '    vec2 tang = vec2(-dir.y, dir.x);',
-    '    float h2 = fract(h * 91.7);',
-    '    disp = (dir * h * h * 1.6 + tang * (h2 - 0.5) * 1.2) * f * uRadius * 0.45',
-    '         + uMouseVel * f * (0.2 + 1.3 * h2)',
-    '         + vec2(sin(uTime * 3.1 + h * 40.0), cos(uTime * 2.6 + h2 * 23.0)) * f * 3.0;',
+    '    f = exp(-d * d / (uRadius * uRadius)) * uMouse.z;',
+    '    disp = dir * (d / uRadius) * f * uRadius * 0.34 * (0.8 + 0.4 * h);',
+    '    vec2 ro = c - uRipple.xy;',
+    '    float rd = length(ro);',
+    '    float ring = uRipple.z * uRadius * 3.2;',
+    '    float g = exp(-pow((rd - ring) / (uRadius * 0.35), 2.0)) * uRipple.w;',
+    '    disp += (rd > 0.5 ? ro / rd : dir) * g * uRadius * 0.1;',
     '  }',
-    '  float shrink = 1.0 - 0.4 * f;',
+    '  float shrink = 1.0 - 0.18 * f;',
     '  float rmax = mix(6.0, 0.45 * uViewport.x, settle * settle);',
     '  float r1 = min(3.0 * sqrt(l1), rmax) * grow * shrink;',
     '  float r2 = min(3.0 * sqrt(l2), rmax) * grow * shrink;',
@@ -631,7 +631,7 @@
     '  gl_Position = vec4(ndc + (px + disp) * 2.0 / uViewport + uShift, 0.0, 1.0);',
     '  vec3 rgb = mix(d3.rgb, uAsh, 0.7 * (1.0 - settle));',
     '  float alpha = mix(min(1.0, d0.w * 1.5), d0.w, settle) * smoothstep(0.0, 0.12, p);',
-    '  vColor = vec4(rgb * (1.0 + 0.35 * f), alpha);',
+    '  vColor = vec4(rgb, alpha * (1.0 - 0.4 * f));',
     '  vCorner = aCorner;',
     '}'
   ].join('\n');
@@ -729,7 +729,7 @@
     shift: gl.getUniformLocation(prog, 'uShift'),
     mode: gl.getUniformLocation(prog, 'uMode'),
     mouse: gl.getUniformLocation(prog, 'uMouse'),
-    mouseVel: gl.getUniformLocation(prog, 'uMouseVel'),
+    ripple: gl.getUniformLocation(prog, 'uRipple'),
     radius: gl.getUniformLocation(prog, 'uRadius'),
     time: gl.getUniformLocation(prog, 'uTime')
   };
@@ -875,44 +875,61 @@
 
   var dragging = false, lastX = 0, lastY = 0, pointerId = null;
 
-  // The cursor disturbs the splats it passes over. Tracked on the window, not
-  // the canvas, because the headline sits on top of the canvas. `wake` chases
-  // the pointer on a spring so the disturbance trails and overshoots a little,
-  // and `push` swells while the pointer moves and ebbs when it rests or leaves.
-  var ptr = { x: 0, y: 0, in: false, moved: -1e9 };
-  var wake = { x: 0, y: 0, vx: 0, vy: 0, push: 0, pushV: 0, svx: 0, svy: 0 };
-  window.addEventListener('pointermove', function (e) {
+  // Pressing on the cloud. Tracked on the window, not the canvas, because the
+  // headline sits on top of the canvas. A hovering mouse presses lightly, a
+  // held button or a finger presses fully; `press.depth` follows on a soft,
+  // slightly underdamped spring so the cloud gives and then rebounds. Every
+  // new touch or click also starts one ripple.
+  var ptr = { x: 0, y: 0, hover: false, down: false };
+  var press = { x: 0, y: 0, depth: 0, v: 0, rx: 0, ry: 0, rt: -1e9 };
+  function toCanvas(cx, cy) {
     var r = canvas.getBoundingClientRect();
-    var x = e.clientX - r.left, y = e.clientY - r.top;
-    var inside = x >= 0 && y >= 0 && x <= r.width && y <= r.height;
-    var nx = (x - r.width / 2) * dpr, ny = (r.height / 2 - y) * dpr;
-    if (inside && !ptr.in) { wake.x = nx; wake.y = ny; wake.vx = wake.vy = 0; }
-    ptr.x = nx; ptr.y = ny; ptr.in = inside;
-    if (inside) ptr.moved = performance.now();
+    var x = cx - r.left, y = cy - r.top;
+    return { inside: x >= 0 && y >= 0 && x <= r.width && y <= r.height,
+             x: (x - r.width / 2) * dpr, y: (r.height / 2 - y) * dpr };
+  }
+  function aim(p) {
+    if (!ptr.hover && !ptr.down) { press.x = p.x; press.y = p.y; }
+    ptr.x = p.x; ptr.y = p.y;
+  }
+  function ripple(p) { press.rx = p.x; press.ry = p.y; press.rt = performance.now(); }
+  window.addEventListener('pointermove', function (e) {
+    if (e.pointerType === 'touch') return;
+    var p = toCanvas(e.clientX, e.clientY);
+    if (p.inside) aim(p);
+    ptr.hover = p.inside;
   }, { passive: true });
-  document.addEventListener('pointerleave', function () { ptr.in = false; });
-  window.addEventListener('blur', function () { ptr.in = false; });
+  window.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'touch') return;
+    var p = toCanvas(e.clientX, e.clientY);
+    if (!p.inside) return;
+    aim(p); ptr.down = true; ripple(p);
+  }, { passive: true });
+  window.addEventListener('pointerup', function () { ptr.down = false; }, { passive: true });
+  window.addEventListener('touchstart', function (e) {
+    var t = e.touches[0], p = toCanvas(t.clientX, t.clientY);
+    if (!p.inside) return;
+    aim(p); ptr.down = true; ripple(p);
+  }, { passive: true });
+  window.addEventListener('touchmove', function (e) {
+    if (!ptr.down) return;
+    var t = e.touches[0], p = toCanvas(t.clientX, t.clientY);
+    ptr.x = p.x; ptr.y = p.y;
+  }, { passive: true });
+  function lift() { ptr.down = false; }
+  window.addEventListener('touchend', lift, { passive: true });
+  window.addEventListener('touchcancel', lift, { passive: true });
+  document.addEventListener('pointerleave', function () { ptr.hover = false; ptr.down = false; });
+  window.addEventListener('blur', function () { ptr.hover = false; ptr.down = false; });
 
-  function stepWake(now, dt) {
+  function stepPress(dt) {
     if (dt <= 0) return;
-    var px = wake.x, py = wake.y;
-    // Spring the wake toward the pointer (slightly underdamped).
-    var kS = 170, kD = 17;
-    wake.vx += ((ptr.x - wake.x) * kS - wake.vx * kD) * dt;
-    wake.vy += ((ptr.y - wake.y) * kS - wake.vy * kD) * dt;
-    wake.x += wake.vx * dt; wake.y += wake.vy * dt;
-    // Smoothed velocity in px per ~1/12 s, capped so a flick cannot fling
-    // splats off the canvas.
-    var cap = 90 * dpr, ax = (wake.x - px) / dt / 12, ay = (wake.y - py) / dt / 12;
-    var m = Math.hypot(ax, ay); if (m > cap) { ax *= cap / m; ay *= cap / m; }
-    var kv = 1 - Math.pow(0.002, dt);
-    wake.svx += (ax - wake.svx) * kv; wake.svy += (ay - wake.svy) * kv;
-    // Strength: full while moving, settling to a gentle hold at rest, zero
-    // once the pointer leaves; sprung so it rebounds as the splats re-form.
-    var idle = (now - ptr.moved) / 1000;
-    var target = !ptr.in || reduceMotion ? 0 : 0.22 + 0.78 * Math.exp(-idle * 1.4);
-    wake.pushV += ((target - wake.push) * 60 - wake.pushV * 9) * dt;
-    wake.push = Math.max(0, wake.push + wake.pushV * dt);
+    var k = 1 - Math.pow(0.0004, dt);          // the dent glides after the pointer
+    press.x += (ptr.x - press.x) * k;
+    press.y += (ptr.y - press.y) * k;
+    var target = reduceMotion ? 0 : ptr.down ? 1 : ptr.hover ? 0.4 : 0;
+    press.v += ((target - press.depth) * 38 - press.v * 7.5) * dt;
+    press.depth = Math.max(0, press.depth + press.v * dt);
   }
 
   canvas.addEventListener('pointerdown', function (e) {
@@ -1183,10 +1200,11 @@
     gl.uniform4f(U.axis, cam.targetX, cam.targetY - 0.8, 0, 1.6);
     gl.uniform3f(U.ash, 0.3 + 0.32 * themeMix, 0.26 + 0.3 * themeMix, 0.23 + 0.28 * themeMix);
     gl.uniform1i(U.mode, mode);
-    stepWake(now, dt);
-    gl.uniform3f(U.mouse, wake.x, wake.y, wake.push);
-    gl.uniform2f(U.mouseVel, wake.svx, wake.svy);
-    gl.uniform1f(U.radius, Math.min(W, H) * 0.06 + 22 * dpr);
+    stepPress(dt);
+    var rAge = (now - press.rt) / 1000;
+    gl.uniform3f(U.mouse, press.x, press.y, press.depth);
+    gl.uniform4f(U.ripple, press.rx, press.ry, rAge, reduceMotion || rAge > 1.6 ? 0 : Math.exp(-rAge * 2.2));
+    gl.uniform1f(U.radius, Math.min(W, H) * 0.1 + 30 * dpr);
     gl.uniform1f(U.time, now / 1000);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
     gl.bindVertexArray(null);
