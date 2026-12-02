@@ -2,6 +2,9 @@
 
 ## 2026-12-02 - Kiteboarding, and one menu
 
+- On a laptop every section fits one screen. Hyperscape puts the hands-on videos beside the film;
+  the video models section sets its text beside AVM's clips; publications become three by three,
+  each thumbnail beside its title and authors, with the links appearing over the thumbnail.
 - Tap the hero figure and it bursts apart and comes back in a GTA-style rendering; tap again to go
   back. The two styles crossfade through the burst. The camera drifts a little further, so the
   figure turns enough to read as 3D. A small curly arrow by the face invites the first tap.

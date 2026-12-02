@@ -220,6 +220,14 @@ Copy is deliberately short. Prefer one clear sentence to a paragraph.
 
 ### Sections and their layouts
 
+**One screen a section.** From 1000px wide, every section fits one laptop screen (the block at the
+end of `stylesheet.css`; check 1280×800, 1440×900 and 1512×982 after changing a section). There:
+Hyperscape stacks the note, coverage and both hands-on embeds beside the film; video models puts
+the text (columns 1–5) beside AVM's 4×2 clip sheet (6–12); and the gallery is three by three, each
+paper a 4:3 thumbnail beside its words, with the Project/Paper links fading in over the thumbnail's
+foot. `--span` and `--lift` only shape the gallery below 1000px. Below that, the stacked layouts
+stand.
+
 - **Research — the gallery (`.gallery`).** Every paper is visible and readable at once: an irregular
   12-column grid of bare thumbnails with varied `--span` widths and a `--lift` stagger off the
   baseline, so it reads as a composition rather than a table. Each paper is styled exactly like a
