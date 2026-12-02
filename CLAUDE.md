@@ -55,7 +55,7 @@ Scene sources:
   (`startCapture()`): records are stored most-important first, so the first 5% already reads as the
   figure, and later chunks are appended with `growScene()`, which uploads only the new texture rows.
   It is a frontal capture with little depth (about a sixth of its height), so off-axis it shears
-  like a cutout: it sways only ±0.11 rad and drags to ±0.2 rad (`FRAMES.capture`), versus ±0.4 and
+  like a cutout: it drifts only ±0.11 rad (two incommensurate orbits, a bob and a ±3.5% dolly) and drags to ±0.2 rad (`FRAMES.capture`), versus ±0.4 and
   ±0.7 for the photo relief.
 
 In `portraitMode` the camera always aims at, and orbits, the figure's own centre; the figure is
@@ -79,9 +79,12 @@ few tenths of a degree, since at 600k gaussians it is the frame's main CPU cost.
 
 Render modes (the hero's segmented control): `0` splats, `1` ellipsoid outlines at 1σ, `2` centers.
 
-Two effects live in the vertex shader. The load-in is a genie reveal (`uReveal`, `uAxis`, over
-`REVEAL_MS`): each gaussian rises from a point at the figure's base up a widening, spinning funnel and
-settles into place, bottom first, staggered by its random reveal order (`d1.w`). The cursor wake
+Two effects live in the vertex shader. The load-in is a storm reveal (`uReveal`, `uAxis`, `uAsh`,
+over `REVEAL_MS`): a reversed disintegration. Each gaussian is blown in along a wind from behind and
+to the right, on curling turbulence, as a small ash-coloured flake, and takes its own colour as it
+lands. Landing order is patchy (low-frequency noise of the final position) and windward first,
+staggered by the random reveal order (`d1.w`). Keep the wind pointing away from the camera: dust
+that passes near it projects as huge blobs over the headline. Flake size is capped in flight. The cursor wake
 (`uMouse`, `uMouseVel`, `uRadius`) pushes, swirls and drags splats near the pointer in screen space;
 it is a pure function of a sprung cursor position, so the figure re-forms on its own. Both move
 splats away from where the depth sort put them; that is acceptable for a scattering cloud. Both are

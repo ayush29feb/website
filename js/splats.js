@@ -522,7 +522,8 @@
     'uniform vec2 uViewport;',
     'uniform vec2 uShift;',
     'uniform float uReveal;',
-    'uniform vec4 uAxis;',              // vortex base (x, y, z) and figure height
+    'uniform vec4 uAxis;',              // figure base (x, y, z) and height
+    'uniform vec3 uAsh;',               // colour of the dust before it settles
     'uniform int uMode;',
     'uniform vec3 uMouse;',             // cursor, px from canvas centre; z = strength
     'uniform vec2 uMouseVel;',          // cursor velocity, px
@@ -538,32 +539,43 @@
     '  vec4 d1 = texelFetch(uData, p0 + ivec2(1,0), 0);',
     '  vec4 d2 = texelFetch(uData, p0 + ivec2(2,0), 0);',
     '  vec4 d3 = texelFetch(uData, p0 + ivec2(3,0), 0);',
-    // Genie reveal: each gaussian leaves a point at the base of the figure,
-    // spirals up a funnel that widens with height, and slows and settles into
-    // place as it reaches its own height. d1.w is a per-gaussian random in
-    // [0, 1) that staggers the departures; lower gaussians settle first.
-    '  vec3 q = d0.xyz - uAxis.xyz;',
-    '  float v = clamp(q.y / uAxis.w, 0.0, 1.0);',
-    '  float h = d1.w, h2 = fract(h * 73.13);',
-    '  float t0 = 0.32 * h + 0.12 * v;',
-    '  float p = clamp((uReveal * 1.08 - t0) / (0.52 + 0.12 * v), 0.0, 1.0);',
+    // Storm reveal: the figure assembles out of blown dust, like a reversed
+    // disintegration. Each gaussian starts far off along the wind (from the
+    // right, a little above and behind), is carried in on curling
+    // turbulence and an eddy that swirls it around the figure, and lands as a
+    // dark ash flake that takes on its own colour as it settles. Landing order
+    // is patchy (low-frequency noise of the final position) and windward
+    // first, so the body fills in in blotches rather than in rings.
+    '  vec3 F = d0.xyz;',
+    '  vec3 q = F - uAxis.xyz;',
+    '  float h = d1.w, h2 = fract(h * 73.13), h3 = fract(h * 41.71 + 0.37);',
+    '  float blot = 0.5 + 0.3 * sin(F.x * 7.0 + F.y * 5.0) * sin(F.y * 6.0 - F.z * 4.0 + 1.3)',
+    '             + 0.2 * sin(F.x * 13.0 - F.y * 11.0 + F.z * 9.0);',
+    '  float lee = clamp(0.5 - q.x * 1.4, 0.0, 1.0);',
+    '  float t0 = 0.30 * blot + 0.16 * lee + 0.14 * h;',
+    '  float p = clamp((uReveal * 1.2 - t0) / (0.46 + 0.12 * h2), 0.0, 1.0);',
     '  if (p <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
-    '  vec3 P = d0.xyz;',
+    '  vec3 P = F;',
     '  float settle = 1.0;',
     '  if (p < 1.0) {',
-    '    float rise = 1.0 - pow(1.0 - smoothstep(0.0, 0.78, p), 2.0);',
-    '    settle = smoothstep(0.42, 1.0, p);',
-    '    float y = q.y * rise;',
-    '    float vh = clamp(y / uAxis.w, 0.0, 1.0);',
-    '    float funnel = (0.025 + 0.38 * vh * vh) * (0.65 + 0.7 * h2);',
-    '    float r0 = length(q.xz);',
-    '    float a0 = atan(q.z, q.x);',
-    '    float spin = (1.0 - p) * (1.0 - p) * (9.0 + 7.0 * (1.0 - vh));',
-    '    float rad = mix(funnel, r0, settle);',
-    '    float ang = a0 + spin;',
-    '    P = uAxis.xyz + vec3(rad * cos(ang), y, rad * sin(ang));',
+    '    float e = 1.0 - p;',
+    '    settle = smoothstep(0.55, 1.0, p);',
+    '    vec3 wind = normalize(vec3(1.0, 0.25, -0.5));',
+    '    vec3 from = wind * (0.9 + 1.3 * h) + (vec3(h2, h3, h) - 0.5) * vec3(0.5, 0.9, 0.5);',
+    '    vec3 off = from * pow(e, 1.6);',
+    '    vec3 s = F * 2.3 + off * 1.7;',
+    '    float tt = uTime;',
+    '    vec3 turb = vec3(sin(s.y * 1.7 + 1.5 * sin(s.z * 2.1 + tt * 0.9) + h * 6.0),',
+    '                     sin(s.z * 1.9 + 1.5 * sin(s.x * 2.3 - tt * 0.7) + h2 * 6.0),',
+    '                     sin(s.x * 1.6 + 1.5 * sin(s.y * 2.6 + tt * 1.1) + h3 * 6.0));',
+    '    off += turb * (0.07 + 0.2 * e) * e;',
+    '    float ang = e * e * (0.5 + 1.1 * h2);',
+    '    float ca = cos(ang), sa = sin(ang);',
+    '    vec2 r = vec2(q.x + off.x, q.z + off.z);',
+    '    r = vec2(ca * r.x - sa * r.y, sa * r.x + ca * r.y);',
+    '    P = uAxis.xyz + vec3(r.x, q.y + off.y, r.y);',
     '  }',
-    '  float grow = smoothstep(0.0, 0.18, p) * mix(0.5, 1.0, settle);',
+    '  float grow = smoothstep(0.0, 0.12, p) * mix(0.38, 1.0, settle);',
     '  vec3 cam = (uView * vec4(P, 1.0)).xyz;',
     '  float z = -cam.z;',
     '  if (z < 0.15) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
@@ -605,13 +617,15 @@
     '         + vec2(sin(uTime * 3.1 + h * 40.0), cos(uTime * 2.6 + h2 * 23.0)) * f * 3.0;',
     '  }',
     '  float shrink = 1.0 - 0.4 * f;',
-    '  float r1 = min(3.0 * sqrt(l1), 0.45 * uViewport.x) * grow * shrink;',
-    '  float r2 = min(3.0 * sqrt(l2), 0.45 * uViewport.x) * grow * shrink;',
+    '  float rmax = mix(6.0, 0.45 * uViewport.x, settle * settle);',
+    '  float r1 = min(3.0 * sqrt(l1), rmax) * grow * shrink;',
+    '  float r2 = min(3.0 * sqrt(l2), rmax) * grow * shrink;',
     '  if (uMode == 2) { r1 = min(r1, 2.4); r2 = min(r2, 2.4); }',
     '  vec2 px = e1 * (aCorner.x * r1) + e2 * (aCorner.y * r2);',
     '  gl_Position = vec4(ndc + (px + disp) * 2.0 / uViewport + uShift, 0.0, 1.0);',
-    '  vec3 rgb = mix(d3.rgb, vec3(1.0, 0.86, 0.68), 0.2 * (1.0 - settle));',
-    '  vColor = vec4(rgb * (1.0 + 0.35 * f), d0.w * smoothstep(0.0, 0.18, p));',
+    '  vec3 rgb = mix(d3.rgb, uAsh, 0.7 * (1.0 - settle));',
+    '  float alpha = mix(min(1.0, d0.w * 1.5), d0.w, settle) * smoothstep(0.0, 0.12, p);',
+    '  vColor = vec4(rgb * (1.0 + 0.35 * f), alpha);',
     '  vCorner = aCorner;',
     '}'
   ].join('\n');
@@ -705,6 +719,7 @@
     viewport: gl.getUniformLocation(prog, 'uViewport'),
     reveal: gl.getUniformLocation(prog, 'uReveal'),
     axis: gl.getUniformLocation(prog, 'uAxis'),
+    ash: gl.getUniformLocation(prog, 'uAsh'),
     shift: gl.getUniformLocation(prog, 'uShift'),
     mode: gl.getUniformLocation(prog, 'uMode'),
     mouse: gl.getUniformLocation(prog, 'uMouse'),
@@ -1015,7 +1030,7 @@
   /* ---------------------------------------------------------------- loop -- */
 
   var FOV = 0.82;                      // vertical field of view, radians
-  var REVEAL_MS = 4600;                // the genie reveal (vortex to figure) runs this long
+  var REVEAL_MS = 5000;                // the storm reveal (dust to figure) runs this long
   var dpr = Math.min(window.devicePixelRatio || 1, 1.25);
   var W = 1, H = 1;
 
@@ -1044,7 +1059,7 @@
     capture: {
       center: [0.095, -0.012],
       halfW: [0.86, 0.86, 0.95], near: [2.75, 3.0, 2.3], x: [0.095, -0.55, -0.64], lift: [0.3, 0.0, 0.04],
-      sway: [0.11, 0.035, 0.02], azLimit: 0.2, el: [-0.06, 0.14]
+      sway: [0.11, 0.035, 0.035], azLimit: 0.2, el: [-0.06, 0.14]
     }
   };
   var figure = 'photo';
@@ -1103,9 +1118,13 @@
 
     if (autoRotate && !reduceMotion && !dragging) {
       if (portraitMode) {
+        // A slow drifting move, as if filmed from a gliding camera: two
+        // incommensurate orbits so the path never quite repeats, a bob, and a
+        // gentle push in and out (dolly, below). Kept inside FRAMES limits,
+        // since the capture is shallow and shears if seen far off-axis.
         var sw = FRAMES[figure].sway;
-        cam.tAz = Math.sin(now * 0.000165) * sw[0];
-        cam.tEl = sw[1] + Math.sin(now * 0.000098) * sw[2];
+        cam.tAz = (Math.sin(now * 0.00041) * 0.75 + Math.sin(now * 0.000167 + 1.3) * 0.35) * sw[0];
+        cam.tEl = sw[1] + (Math.sin(now * 0.00029 + 0.7) * 0.7 + Math.sin(now * 0.00011) * 0.3) * sw[2];
       } else {
         cam.tAz += dt * 0.085;
       }
@@ -1115,11 +1134,14 @@
     cam.el += (cam.tEl - cam.el) * k;
     cam.dist += (cam.tDist - cam.dist) * k;
 
+    var dollyT = autoRotate && portraitMode && !reduceMotion ? 1 + 0.035 * Math.sin(now * 0.00023 + 2.1) : 1;
+    cam.dolly = (cam.dolly || 1) + (dollyT - (cam.dolly || 1)) * k;
+    var dd = cam.dist * cam.dolly;
     var ce = Math.cos(cam.el), se = Math.sin(cam.el);
     lookAt(view,
-      cam.targetX + Math.sin(cam.az) * ce * cam.dist,
-      cam.targetY + se * cam.dist,
-      Math.cos(cam.az) * ce * cam.dist,
+      cam.targetX + Math.sin(cam.az) * ce * dd,
+      cam.targetY + se * dd,
+      Math.cos(cam.az) * ce * dd,
       cam.targetX, cam.targetY, 0);
 
     sortByDepth(view);
@@ -1153,6 +1175,7 @@
     gl.uniform2f(U.shift, cam.shiftX, cam.shiftY);
     gl.uniform1f(U.reveal, reduceMotion ? 1 : Math.min(1, (now - revealStart) / REVEAL_MS));
     gl.uniform4f(U.axis, cam.targetX, cam.targetY - 0.8, 0, 1.6);
+    gl.uniform3f(U.ash, 0.3 + 0.32 * themeMix, 0.26 + 0.3 * themeMix, 0.23 + 0.28 * themeMix);
     gl.uniform1i(U.mode, mode);
     stepWake(now, dt);
     gl.uniform3f(U.mouse, wake.x, wake.y, wake.push);
