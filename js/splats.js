@@ -934,21 +934,29 @@
     ptr.x = p.x; ptr.y = p.y;
   }
   function ripple(p) { press.rx = p.x; press.ry = p.y; press.rt = performance.now(); }
+  // Controls over the hero (nav, menu, mode buttons, links) and the open menu
+  // never press or blast the cloud.
+  function offCloud(e) {
+    if (document.documentElement.classList.contains('menu-open')) return true;
+    var el = e.target;
+    return !!(el && el.closest && el.closest('.nav, .menu, a, button'));
+  }
   window.addEventListener('pointermove', function (e) {
     if (e.pointerType === 'touch') return;
     var p = toCanvas(e.clientX, e.clientY);
+    if (offCloud(e)) p.inside = false;
     if (p.inside) aim(p);
     ptr.hover = p.inside;
   }, { passive: true });
   window.addEventListener('pointerdown', function (e) {
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || offCloud(e)) return;
     var p = toCanvas(e.clientX, e.clientY);
     if (!p.inside) return;
     aim(p); ptr.down = true; ripple(p);
   }, { passive: true });
   var click0 = null;
   window.addEventListener('pointerdown', function (e) {
-    if (e.pointerType !== 'touch') click0 = { x: e.clientX, y: e.clientY, t: performance.now() };
+    click0 = e.pointerType !== 'touch' && !offCloud(e) ? { x: e.clientX, y: e.clientY, t: performance.now() } : null;
   }, { passive: true });
   window.addEventListener('pointerup', function (e) {
     ptr.down = false;
@@ -964,7 +972,7 @@
   var tap = { x: 0, y: 0, t: -1e9 }, touch0 = null;
   window.addEventListener('touchstart', function (e) {
     var t = e.touches[0];
-    touch0 = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: performance.now() } : null;
+    touch0 = e.touches.length === 1 && !offCloud(e) ? { x: t.clientX, y: t.clientY, t: performance.now() } : null;
   }, { passive: true });
   window.addEventListener('touchend', function (e) {
     var t = e.changedTouches[0];
@@ -1145,7 +1153,7 @@
     },
     capture: {
       center: [0.095, -0.012],
-      halfW: [0.86, 0.86, 0.95], near: [2.75, 3.0, 2.3], x: [0.095, -0.55, -0.64], lift: [0.3, 0.0, 0.04],
+      halfW: [0.8, 0.86, 0.95], near: [2.5, 3.0, 2.3], x: [0.095, -0.55, -0.64], lift: [0.14, 0.0, 0.04],
       sway: [0.11, 0.035, 0.035], azLimit: 0.2, el: [-0.06, 0.14]
     }
   };
@@ -1158,7 +1166,10 @@
     var tanY = Math.tan(FOV * 0.5);
     var tanX = tanY * (w / h);
 
-    var band = w >= 1000 ? 2 : w >= 780 ? 1 : 0;
+    // stacked (phones, portrait tablets): the canvas is a stage above the copy,
+    // so the figure is centred; otherwise it sits right of the headline
+    var stacked = getComputedStyle(canvas.parentElement).getPropertyValue('--stacked').trim() === '1';
+    var band = stacked ? 0 : w >= 1000 ? 2 : 1;
     var F = FRAMES[figure];
     var dist = Math.max(F.near[band], Math.min(5.0, F.halfW[band] / Math.max(0.08, tanX)));
 

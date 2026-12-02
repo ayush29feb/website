@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-01 - Responsive pass and a section menu
+
+- Dark mode on phones: the hero copy no longer lies over the capture (white text on a light shirt
+  was unreadable). Phones and portrait tablets stack the figure on its own stage above the copy,
+  fading into it; the renderer centres the figure there.
+- Landscape phones and small laptops cap the lede so it clears the figure; the nav links no longer
+  wrap, and the secondary ones step out as the nav narrows.
+- Contrast: muted text is darker in light mode and lighter in dark mode, and the light accent is a
+  touch deeper, so labels, dates and links all meet WCAG AA.
+- The side rail only appears where it clears the page (1480 px and up).
+- A full-screen section menu, from a Menu button in the nav: it blooms out of the button, titles
+  assemble from scattered letters, the current section is marked, and a preview of each section
+  trails the cursor (thumbnails on touch). Keyboard: `m` to open, `1`–`6` to jump, `esc` to close.
+- Socials moved from the nav to sit beside the hero's pills, and into the menu's footer.
+- Taps on the nav, the menu or any button or link over the hero no longer blast the splats.
+
 ## 2026-12-01 - A real capture in the hero
 
 - The hero now shows a real 3D Gaussian splat capture of me (607k gaussians, `data/ayush.splat`)

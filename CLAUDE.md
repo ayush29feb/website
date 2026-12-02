@@ -15,7 +15,7 @@ The hero renders a real 3D Gaussian splat scene in WebGL2, written for this site
 - `index.html` — the whole page: hero, Hyperscape, Research, Making, About
 - `stylesheet.css` — design tokens plus all layout; light-first with a dark theme
 - `js/splats.js` — the Gaussian splat renderer (see below)
-- `js/site.js` — theme toggle, scroll reveals, side rail, lazy video playback
+- `js/site.js` — theme toggle, section menu, scroll reveals, side rail, lazy video playback
 - `images/` — photos, publication media (mp4), and `images/posters/` thumbnails
 - `data/` — BibTeX files for publications, and `ayush.splat`, the hero capture
 - `tools/ply_to_splat.py` — converts a 3DGS `.ply` capture into the hero's `.splat` (numpy)
@@ -103,6 +103,12 @@ Framing is computed from the canvas aspect in `framing()`, not from breakpoints 
 has a narrow horizontal field, so the camera must pull back. Wide viewports also push the subject
 right of centre to clear space for the headline.
 
+On phones and portrait tablets the hero is **stacked**: the canvas is a stage (`--stage`) above the
+copy, which sits on plain background, so text never lies over the capture (in dark mode a light
+shirt behind white text is unreadable). The stylesheet sets `--stacked: 1` on `.hero` in that media
+query and `framing()` reads it to centre the figure (band 0). Side by side, the lede is capped so it
+clears the figure; check 812×375, 1024×768 and 1440×900 after changing the hero copy.
+
 Note: the wheel only zooms with ctrl/cmd held (that is also what a trackpad pinch sends). Plain
 wheel events must keep scrolling the page, since the hero is nearly full height.
 
@@ -113,12 +119,22 @@ set before first paint by an inline script in `<head>` (localStorage, else `pref
 and `js/site.js` dispatches a `themechange` event that the renderer listens for to cross-fade the
 GL background.
 
-- Light: warm bone `#f7f6f3`, ink `#17191c`, accent `#b2603c`
+- Light: warm bone `#f7f6f3`, ink `#17191c`, accent `#a65634`
 - Dark: `#111214`, ink `#eceae6`, accent `#e2906a`
 - One typeface (Inter), weight carries the hierarchy: 200–350 for display and body, 550–600 for
   emphasis. Keep headings thin and let bold words stand out.
 - The nav is fully transparent until scrolled, then gains a blurred surface. It must never read as a
   coloured band against the hero.
+- Text tokens meet WCAG AA on `--bg` in both themes (`--ink-mute` is the floor, about 4.5:1 light
+  and 5.8:1 dark). Don't lighten them; dim decoration with opacity on non-text only.
+- The nav holds the name, a few section links (fewer as it narrows; none under 560px), the theme
+  toggle and the **menu**. Socials live beside the hero's pills, and in the menu's footer.
+- The menu (`#menu`, `js/site.js`) is a full-screen index: it blooms out of its button as a
+  clip-path circle, titles assemble from scattered letters on the reveal's elastic easing, the
+  current section carries an accent dot, and on a pointer device a preview of the section trails
+  the cursor behind the titles (touch rows show a thumbnail instead). `m` opens it, `1`–`6` jump,
+  arrows move, `esc` closes. Taps on it, and on any control over the hero, never blast the splats
+  (`offCloud()` in `js/splats.js`). Adding a section means adding a row there too.
 - Layout is a 12-column grid used asymmetrically (section label in columns 1–3, content from 4).
   Avoid uniform card grids; mix spans.
 
