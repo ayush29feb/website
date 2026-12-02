@@ -30,7 +30,8 @@
 - Hero gains two focus tags under the bio: World Models, Gaussian Splatting; also a keywords meta tag.
 - The hero load-in is now a storm: the figure assembles from ash-coloured dust blown in from the
   right on curling turbulence, landing in patches and taking on its colour (a reversed
-  disintegration), over 5 s, replacing the random fade.
+  disintegration), over 3.4 s, replacing the random fade. Each flake lands elastically: it carries
+  through its spot, springs back and pops slightly in size.
 - The hero camera drifts: a quicker, layered orbit within the same limits, a slight bob and a
   gentle push in and out, so the capture reads as 3D.
 

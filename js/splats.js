@@ -556,10 +556,12 @@
     '  float p = clamp((uReveal * 1.2 - t0) / (0.46 + 0.12 * h2), 0.0, 1.0);',
     '  if (p <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
     '  vec3 P = F;',
-    '  float settle = 1.0;',
+    '  float settle = 1.0, pop = 0.0;',
     '  if (p < 1.0) {',
     '    float e = 1.0 - p;',
-    '    settle = smoothstep(0.55, 1.0, p);',
+    '    settle = smoothstep(0.5, 0.9, p);',
+    '    float uu = clamp((p - 0.55) / 0.45, 0.0, 1.0);',
+    '    pop = sin(uu * 6.283) * (1.0 - uu) * (1.0 - uu) * 0.45;',
     '    vec3 wind = normalize(vec3(1.0, 0.25, -0.5));',
     '    vec3 from = wind * (0.9 + 1.3 * h) + (vec3(h2, h3, h) - 0.5) * vec3(0.5, 0.9, 0.5);',
     '    vec3 off = from * pow(e, 1.6);',
@@ -569,13 +571,17 @@
     '                     sin(s.z * 1.9 + 1.5 * sin(s.x * 2.3 - tt * 0.7) + h2 * 6.0),',
     '                     sin(s.x * 1.6 + 1.5 * sin(s.y * 2.6 + tt * 1.1) + h3 * 6.0));',
     '    off += turb * (0.07 + 0.2 * e) * e;',
+    // Elastic landing: the flake carries through its spot and springs back.
+    '    float u = clamp((p - 0.5) / 0.5, 0.0, 1.0);',
+    '    float wob = sin(u * 7.85) * (1.0 - u) * (1.0 - u);',
+    '    off -= normalize(from) * wob * (0.05 + 0.06 * h2);',
     '    float ang = e * e * (0.5 + 1.1 * h2);',
     '    float ca = cos(ang), sa = sin(ang);',
     '    vec2 r = vec2(q.x + off.x, q.z + off.z);',
     '    r = vec2(ca * r.x - sa * r.y, sa * r.x + ca * r.y);',
     '    P = uAxis.xyz + vec3(r.x, q.y + off.y, r.y);',
     '  }',
-    '  float grow = smoothstep(0.0, 0.12, p) * mix(0.38, 1.0, settle);',
+    '  float grow = smoothstep(0.0, 0.12, p) * mix(0.38, 1.0, settle) * (1.0 + pop);',
     '  vec3 cam = (uView * vec4(P, 1.0)).xyz;',
     '  float z = -cam.z;',
     '  if (z < 0.15) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
@@ -1030,7 +1036,7 @@
   /* ---------------------------------------------------------------- loop -- */
 
   var FOV = 0.82;                      // vertical field of view, radians
-  var REVEAL_MS = 5000;                // the storm reveal (dust to figure) runs this long
+  var REVEAL_MS = 3400;                // the storm reveal (dust to figure) runs this long
   var dpr = Math.min(window.devicePixelRatio || 1, 1.25);
   var W = 1, H = 1;
 

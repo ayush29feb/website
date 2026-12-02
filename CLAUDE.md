@@ -84,7 +84,8 @@ over `REVEAL_MS`): a reversed disintegration. Each gaussian is blown in along a 
 to the right, on curling turbulence, as a small ash-coloured flake, and takes its own colour as it
 lands. Landing order is patchy (low-frequency noise of the final position) and windward first,
 staggered by the random reveal order (`d1.w`). Keep the wind pointing away from the camera: dust
-that passes near it projects as huge blobs over the headline. Flake size is capped in flight. The cursor wake
+that passes near it projects as huge blobs over the headline. Flake size is capped in flight. Flakes land elastically (overshoot along
+the wind, spring back, with a small size pop). The cursor wake
 (`uMouse`, `uMouseVel`, `uRadius`) pushes, swirls and drags splats near the pointer in screen space;
 it is a pure function of a sprung cursor position, so the figure re-forms on its own. Both move
 splats away from where the depth sort put them; that is acceptable for a scattering cloud. Both are
