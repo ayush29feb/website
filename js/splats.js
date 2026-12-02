@@ -1196,7 +1196,40 @@
 
   var FOV = 0.82;                      // vertical field of view, radians
   var REVEAL_MS = 3400;                // the storm reveal (dust to figure) runs this long
-  var dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+  // Render resolution. The capture's eyes and lashes are only a few pixels
+  // across, so a low fixed cap (it was 1.25) upscales them into smears on
+  // retina screens and phones. Start at up to 2x, within a pixel budget so a
+  // huge window does not balloon the fill, and let tuneDpr() step it down on
+  // a device that cannot keep up. Never below the old 1.25.
+  var DPR_MAX = Math.min(window.devicePixelRatio || 1, 2);
+  var DPR_FLOOR = Math.min(1.25, DPR_MAX);
+  var PIXEL_BUDGET = 5e6;
+  var dpr = DPR_MAX;
+  var tune = { scale: 1, prev: 1, low: 0, before: 0, wait: 0, done: false };
+  function pickDpr(r) {
+    var fit = Math.sqrt(PIXEL_BUDGET / Math.max(1, r.width * r.height));
+    return Math.max(DPR_FLOOR, Math.min(DPR_MAX * tune.scale, fit));
+  }
+  // Once the reveal is over, if the frame rate stays under 40 for about two
+  // seconds, render a step smaller. If a step does not make it faster, the
+  // CPU depth sort is the bottleneck rather than fill: undo it and stop.
+  function tuneDpr(fps, now) {
+    if (tune.done || now - revealStart < REVEAL_MS + 1500) return;
+    if (tune.wait) { tune.wait--; return; }
+    if (tune.before) {
+      if (fps < tune.before * 1.15) { tune.scale = tune.prev; tune.done = true; }
+      tune.before = 0;
+      return;
+    }
+    tune.low = fps < 40 ? tune.low + 1 : 0;
+    if (tune.low < 3) return;
+    if (dpr <= DPR_FLOOR + 0.01) { tune.done = true; return; }
+    tune.prev = tune.scale;
+    tune.scale *= 0.8;
+    tune.before = fps;
+    tune.low = 0;
+    tune.wait = 1;                  // let the resize and its re-sort pass
+  }
   var W = 1, H = 1;
 
   // Frame the subject from the canvas aspect, not from breakpoints: a narrow
@@ -1256,6 +1289,7 @@
 
   function resize() {
     var r = canvas.getBoundingClientRect();
+    dpr = pickDpr(r);
     var w = Math.max(1, Math.round(r.width * dpr));
     var h = Math.max(1, Math.round(r.height * dpr));
     if (w !== W || h !== H) {
@@ -1293,7 +1327,7 @@
     requestAnimationFrame(frame);
     var dt = Math.min(0.05, (now - prev) / 1000);
     prev = now;
-    if (!scene || !visible || document.hidden) return;
+    if (!scene || !visible || document.hidden) { frames = 0; fpsClock = now; return; }
 
     resize();
 
@@ -1379,8 +1413,10 @@
 
     frames++;
     if (now - fpsClock > 600) {
-      if (hudFps) hudFps.textContent = Math.round(frames * 1000 / (now - fpsClock)) + ' fps';
+      var fps = frames * 1000 / (now - fpsClock);
+      if (hudFps) hudFps.textContent = Math.round(fps) + ' fps';
       frames = 0; fpsClock = now;
+      tuneDpr(fps, now);
     }
   }
 

@@ -110,6 +110,12 @@ front, so the two line up through the toggle (a stylised body may be wider). Kee
 gitignored); only the converted `.splat` ships. The depth sort is re-run only when the view moves a
 few tenths of a degree, since at 600k gaussians it is the frame's main CPU cost.
 
+Render resolution is adaptive (`pickDpr()`, `tuneDpr()`): up to 2x, within a 5M-pixel budget, and
+stepped down by 20% at a time if the frame rate stays under 40 after the reveal, never below
+1.25x. A step that does not help (the CPU sort is the bottleneck) is undone, and tuning stops. Do
+not go back to a low fixed cap: at 1.25x on a retina screen or phone the eyes, only a few pixels
+across, are upscaled into smears and look wrong.
+
 Render modes (the hero's segmented control): `0` splats, `1` ellipsoid outlines at 1σ, `2` centers.
 
 Two effects live in the vertex shader. The load-in is a storm reveal (`uReveal`, `uAxis`, `uAsh`,

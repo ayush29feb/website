@@ -2,6 +2,10 @@
 
 ## 2026-12-02 - Kiteboarding, and one menu
 
+- The hero figure renders sharper on retina screens and phones, so the eyes no longer smear. A
+  device that can't keep up steps back down to the old resolution.
+- The kiteboarding link has a quiet grey underline instead of a dotted orange one that read as a
+  spelling mistake in dark mode.
 - On a big screen the portrait stays in the hero and ends just above the render toggle, instead of running down the page.
 - On a laptop the sections are tighter. Hyperscape puts the hands-on videos beside the film, which
   now ends level with them; the video models section sets its text beside AVM's clips;
