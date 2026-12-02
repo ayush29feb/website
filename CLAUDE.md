@@ -86,10 +86,12 @@ lands. Landing order is patchy (low-frequency noise of the final position) and w
 staggered by the random reveal order (`d1.w`). Keep the wind pointing away from the camera: dust
 that passes near it projects as huge blobs over the headline. Flake size is capped in flight. Flakes land elastically (overshoot along
 the wind, spring back, with a small size pop). The press (`uMouse`, `uRipple`,
-`uRadius`) treats the figure as a soft cloud: splats under the pointer part slightly and thin out.
-Hover presses lightly, a held mouse button or a finger fully, on a soft spring, and each click or
-touch sends one faint ripple. Touch is read from window touch events so it works on phones without
-blocking scroll. Keep it gentle; an earlier swirling, velocity-dragged version read as too aggressive. Both move
+`uRadius`) agitates the splats under the pointer in place: they shrink a little, so the cloud shows
+its grain, and tremble. Nothing is displaced radially, since pushing splats outward reads as the
+face swelling. Hover presses lightly, a held mouse button or a finger fully, and each click or touch
+sends one ring of agitation outward. Touch is read from window touch events so it works on phones
+without blocking scroll. During the reveal every gaussian keeps a fine tremor until the last flakes
+land (`buzz`), so early arrivals do not freeze while the rest blow in. Both move
 splats away from where the depth sort put them; that is acceptable for a scattering cloud. Both are
 off under `prefers-reduced-motion`.
 

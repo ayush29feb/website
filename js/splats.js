@@ -582,6 +582,11 @@
     '    P = uAxis.xyz + vec3(r.x, q.y + off.y, r.y);',
     '  }',
     '  float grow = smoothstep(0.0, 0.12, p) * mix(0.38, 1.0, settle) * (1.0 + pop);',
+    // Static: until the last flakes land, every gaussian, landed or not,
+    // keeps a fine tremor, so early arrivals do not freeze while the rest are
+    // still blowing in. It fades out as the reveal finishes.
+    '  float buzz = (1.0 - smoothstep(0.72, 1.0, uReveal)) * (0.35 + 0.65 * settle);',
+    '  P += buzz * 0.007 * vec3(sin(uTime * 23.0 + h * 61.0), sin(uTime * 19.0 + h2 * 47.0), sin(uTime * 29.0 + h3 * 53.0));',
     '  vec3 cam = (uView * vec4(P, 1.0)).xyz;',
     '  float z = -cam.z;',
     '  if (z < 0.15) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
@@ -603,26 +608,23 @@
     '  vec2 e2 = vec2(-e1.y, e1.x);',
     '  vec2 ndc = vec2(2.0 * uFocal.x * cam.x / z / uViewport.x,',
     '                  2.0 * uFocal.y * cam.y / z / uViewport.y);',
-    // Press: the figure is a soft cloud. Splats under the pointer part a
-    // little (pushed outward in proportion to their distance, so the centre
-    // stays put and a shallow dent forms) and thin out, as if pressed back
-    // into the cloud. A tap or click also sends one faint ripple outward.
-    '  vec2 disp = vec2(0.0); float f = 0.0;',
+    // Press: the pointer agitates the particles under it rather than
+    // warping them. Each splat stays where it is, shrinks a little (so gaps
+    // open and the cloud shows its grain) and trembles; nothing is pushed
+    // outward, which read as swelling. A click or touch sends one ring of
+    // that agitation outward.
+    '  float f = 0.0, g = 0.0; vec2 disp = vec2(0.0);',
     '  if (uMouse.z > 0.001 || uRipple.w > 0.001) {',
     '    vec2 c = (ndc + uShift) * 0.5 * uViewport;',
-    '    float h = fract(sin(float(aIndex) * 12.9898) * 43758.5453);',
     '    vec2 off = c - uMouse.xy;',
-    '    float d = length(off);',
-    '    vec2 dir = d > 0.5 ? off / d : vec2(cos(h * 6.283), sin(h * 6.283));',
-    '    f = exp(-d * d / (uRadius * uRadius)) * uMouse.z;',
-    '    disp = dir * (d / uRadius) * f * uRadius * 0.34 * (0.8 + 0.4 * h);',
-    '    vec2 ro = c - uRipple.xy;',
-    '    float rd = length(ro);',
+    '    f = exp(-dot(off, off) / (uRadius * uRadius)) * uMouse.z;',
+    '    float rd = length(c - uRipple.xy);',
     '    float ring = uRipple.z * uRadius * 3.2;',
-    '    float g = exp(-pow((rd - ring) / (uRadius * 0.35), 2.0)) * uRipple.w;',
-    '    disp += (rd > 0.5 ? ro / rd : dir) * g * uRadius * 0.1;',
+    '    g = exp(-pow((rd - ring) / (uRadius * 0.3), 2.0)) * uRipple.w;',
+    '    float a = f + 0.7 * g;',
+    '    disp = vec2(sin(uTime * 17.0 + h * 61.0), cos(uTime * 13.0 + h2 * 47.0)) * a * uRadius * 0.03;',
     '  }',
-    '  float shrink = 1.0 - 0.18 * f;',
+    '  float shrink = 1.0 - 0.45 * min(1.0, f + 0.7 * g);',
     '  float rmax = mix(6.0, 0.45 * uViewport.x, settle * settle);',
     '  float r1 = min(3.0 * sqrt(l1), rmax) * grow * shrink;',
     '  float r2 = min(3.0 * sqrt(l2), rmax) * grow * shrink;',
@@ -631,7 +633,8 @@
     '  gl_Position = vec4(ndc + (px + disp) * 2.0 / uViewport + uShift, 0.0, 1.0);',
     '  vec3 rgb = mix(d3.rgb, uAsh, 0.7 * (1.0 - settle));',
     '  float alpha = mix(min(1.0, d0.w * 1.5), d0.w, settle) * smoothstep(0.0, 0.12, p);',
-    '  vColor = vec4(rgb, alpha * (1.0 - 0.4 * f));',
+    '  alpha *= 1.0 - buzz * 0.35 * (0.5 + 0.5 * sin(uTime * 37.0 + h3 * 91.0));',
+    '  vColor = vec4(rgb, alpha * (1.0 - 0.15 * f));',
     '  vCorner = aCorner;',
     '}'
   ].join('\n');

@@ -22,9 +22,11 @@
 - The AVM strip gains a second row of AVM's space-and-time results: moving scenes (juggling,
   cooking, shadow puppets, balloons) from one video or a few synchronized cameras, re-rendered along
   new camera paths. Trimmed to 5-8 s, 640 px, under 200 KB each.
-- The hero responds to being pressed, like a soft cloud of particles: splats under the pointer part
-  slightly and thin out; hover presses lightly, a click or a finger fully, and each click or touch
-  sends one faint ripple. Works on phones. Off under reduced motion.
+- The hero responds to the pointer like a cloud of particles: splats under it shrink a little and
+  tremble in place (no outward push, which made the face look swollen); a click or a finger presses
+  harder and sends one ring of it outward. Works on phones. Off under reduced motion.
+- While the storm reveal runs, every gaussian shimmers with a fine static tremor until the last
+  flakes land, so early arrivals do not sit frozen.
 - Removed the About paragraph describing the old photo-based splat portrait.
 - "Playable" in the nav and side rail is now "Tiny World Model" (anchor `#tiny-world-model`).
 - The Research section is now "Publications" (heading, nav and rail), without the subtitle.
