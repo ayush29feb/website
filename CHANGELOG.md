@@ -26,6 +26,7 @@
   motion, then re-form as it rests or leaves. Off under reduced motion.
 - Removed the About paragraph describing the old photo-based splat portrait.
 - "Playable" in the nav and side rail is now "Tiny World Model" (anchor `#tiny-world-model`).
+- The Research section is now "Publications" (heading, nav and rail), without the subtitle.
 
 ## 2026-11-30 - Copy audit
 
