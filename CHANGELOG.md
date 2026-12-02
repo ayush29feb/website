@@ -2,6 +2,7 @@
 
 ## 2026-12-02 - Kiteboarding, and one menu
 
+- Link previews show a tiny-world-model frame (Run & gun) instead of an old paper thumbnail.
 - A quiet aside under the bio: when not training neural networks, out kiteboarding, chasing wind
   instead of gradients (linked to Instagram).
 - The nav is now just the name, the theme toggle and Menu, at every width. The inline section links

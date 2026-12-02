@@ -17,6 +17,9 @@ The hero renders a real 3D Gaussian splat scene in WebGL2, written for this site
 - `js/splats.js` — the Gaussian splat renderer (see below)
 - `js/site.js` — theme toggle, section menu, kite & wind background, scroll reveals, lazy video playback
 - `images/` — photos, publication media (mp4), and `images/posters/` thumbnails
+- `images/og-tiny-world-model.png` — the link preview (`og:image`, `twitter:image`), 1200×630: a
+  Run & gun frame cropped and scaled with nearest-neighbour. Give a new preview a new filename, since
+  apps cache previews by image URL
 - `data/` — BibTeX files for publications, and `ayush.splat`, the hero capture
 - `tools/ply_to_splat.py` — converts a 3DGS `.ply` capture into the hero's `.splat` (numpy)
 - `.claude/serve.py` + `.claude/launch.json` — dev server that sends `Cache-Control: no-store`
