@@ -1007,6 +1007,7 @@
   // starts loading the other style). Under reduced motion it is a plain fade.
   function blast(p) {
     if (!p.inside) return;
+    dismissHint();
     var age = (performance.now() - tap.t) / 1000;
     if (age < (tap.swap ? 1.7 : 1.2)) return;  // let the last one come back first
     var next = otherStyle();
@@ -1109,6 +1110,48 @@
 
   var hudCount = document.querySelector('[data-hud="count"]');
   var hudFps = document.querySelector('[data-hud="fps"]');
+
+  // The tap hint (a curly arrow by the face). It draws on once the figure has
+  // landed, follows the head through the drift, and goes for good after the
+  // first tap. Taps toggle styles only on the capture, so it shows only there.
+  var hint = document.querySelector('.tap-hint');
+  var hintState = 0, heroStacked = false;                   // 0 waiting, 1 shown, 2 gone
+  try { if (localStorage.getItem('tapHintSeen')) hintState = 2; } catch (e) {}
+  if (hintState === 2 && hint) hint.remove();
+  var hintV = new Float32Array(4);
+  function placeHint(now) {
+    if (!hint || hintState === 2) return;
+    if (!portraitMode || figure !== 'capture') { hint.classList.remove('is-on'); return; }
+    if (hintState === 0) {
+      if (now - revealStart < REVEAL_MS + 500) return;
+      hintState = 1;
+      hint.classList.add('is-on');
+    }
+    // a point just off the cheek: left of the face side by side, right of it
+    // when stacked, where the arrow comes in from the other side
+    var r = canvas.getBoundingClientRect();
+    var flip = heroStacked;
+    var F = FRAMES.capture.center;
+    var wx = F[0] + (flip ? 0.25 : -0.21), wy = 0.57;
+    var m = view;
+    var cx = m[0] * wx + m[4] * wy + m[12], cy = m[1] * wx + m[5] * wy + m[13], cz = m[2] * wx + m[6] * wy + m[14];
+    if (cz > -0.15) return;
+    var f = 0.5 * H / Math.tan(FOV * 0.5);
+    var nx = 2 * f * cx / -cz / W + cam.shiftX, ny = 2 * f * cy / -cz / H + cam.shiftY;
+    var sx = (nx * 0.5 + 0.5) * r.width, sy = (0.5 - ny * 0.5) * r.height;
+    var s = r.width < 761 ? 0.78 : 1;
+    // the tip sits at (104, 30) in the 120 x 80 drawing
+    // (mirrored when stacked, so it comes in from the right)
+    var tx = flip ? sx + 104 * s : sx - 104 * s, ty = sy - 30 * s;
+    hint.style.transform = 'translate(' + tx.toFixed(1) + 'px,' + ty.toFixed(1) + 'px) scale(' + (flip ? -s : s) + ',' + s + ')';
+  }
+  function dismissHint() {
+    if (!hint || hintState === 2) return;
+    hintState = 2;
+    hint.classList.add('is-gone');
+    try { localStorage.setItem('tapHintSeen', '1'); } catch (e) {}
+    setTimeout(function () { hint.remove(); }, 400);
+  }
   var hudMode = document.querySelector('[data-hud="mode"]');
   var MODE_NAMES = ['splats', 'ellipsoids', 'centers'];
 
@@ -1197,6 +1240,7 @@
     // centred; otherwise it sits right of the headline
     var stacked = getComputedStyle(canvas.parentElement).getPropertyValue('--stacked').trim() === '1';
     var band = stacked ? 0 : w >= 1000 ? 2 : 1;
+    heroStacked = stacked;
     var F = FRAMES[figure];
     var dist = Math.max(F.near[band], Math.min(5.0, F.halfW[band] / Math.max(0.08, tanX)));
 
@@ -1331,6 +1375,7 @@
     if (tap.from) drawScene(tap.from, 1 - fadeIn);
     drawScene(scene, fadeIn);
     gl.bindVertexArray(null);
+    placeHint(now);
 
     frames++;
     if (now - fpsClock > 600) {

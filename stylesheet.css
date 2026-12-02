@@ -564,6 +564,46 @@ a { color: inherit; text-decoration: none; }
 }
 
 #splat-canvas.is-ready { opacity: 1; }
+
+/* The tap hint: a curly arrow drawn on beside the face once the figure has
+   landed, with three little tap marks at its tip. js/splats.js positions it
+   (the tip just off the cheek) and removes it after the first tap. */
+.tap-hint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 2;
+  width: 120px;
+  height: 80px;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--ink-mute);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.tap-hint path { stroke-dasharray: 1; stroke-dashoffset: 1; }
+.tap-hint-taps path { stroke-dasharray: none; stroke-dashoffset: 0; }
+.tap-hint-taps { opacity: 0; transform-origin: 104px 30px; }
+.tap-hint.is-on { opacity: 0.85; }
+.tap-hint.is-on .tap-hint-arrow { stroke-dashoffset: 0; transition: stroke-dashoffset 1.1s cubic-bezier(.5, 0, .3, 1); }
+.tap-hint.is-on .tap-hint-head { stroke-dashoffset: 0; transition: stroke-dashoffset 0.3s ease-out 1.05s; }
+.tap-hint.is-on .tap-hint-taps { animation: tap-hint-taps 2.6s ease-out 1.4s infinite; }
+.tap-hint.is-gone { opacity: 0; transition-duration: 0.25s; }
+@keyframes tap-hint-taps {
+  0% { opacity: 0; transform: scale(0.6); }
+  12% { opacity: 1; transform: scale(1); }
+  45%, 100% { opacity: 0; transform: scale(1.15); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tap-hint.is-on .tap-hint-arrow, .tap-hint.is-on .tap-hint-head { transition: none; }
+  .tap-hint.is-on .tap-hint-taps { animation: none; opacity: 1; }
+}
+@media print { .tap-hint { display: none; } }
 #splat-canvas.is-grabbing { cursor: grabbing; }
 
 .hero::after {

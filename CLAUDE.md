@@ -78,6 +78,10 @@ Scene sources:
   one fading in across it (`uOpacity`, two draws). Each scene owns its texture, sort order and
   vertex array (`prepareScene()`), so both can be sorted and drawn in one frame. Under reduced
   motion it is a plain fade.
+  A hand-drawn curly arrow (`.tap-hint`, an inline SVG in the hero) nudges visitors to tap. It
+  draws on once the figure has landed, and `placeHint()` pins its tip just off the cheek each
+  frame by projecting a point beside the face (from the left side by side, mirrored from the right
+  when stacked). The first tap removes it for good (`localStorage.tapHintSeen`).
 
 In `portraitMode` the camera always aims at, and orbits, the figure's own centre; the figure is
 placed on the page by a screen-space shift (`uShift`) computed in `framing()`. Do not move it by
