@@ -2,6 +2,8 @@
 
 ## 2026-12-02 - Kiteboarding, and one menu
 
+- A quiet aside under the bio: when not training neural networks, out kiteboarding, chasing wind
+  instead of gradients (linked to Instagram).
 - The nav is now just the name, the theme toggle and Menu, at every width. The inline section links
   and the side rail are gone, so navigation lives in one place.
 - The menu opens with About (`00`), which goes back to the top. Keys `0`–`5` jump.

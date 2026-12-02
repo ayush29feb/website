@@ -622,6 +622,31 @@ h1 {
 
 .hero-lede strong { font-weight: 550; }
 
+/* a quiet personal aside under the lede */
+.hero-aside {
+  max-width: 44ch;
+  margin-top: clamp(10px, 1.6vh, 16px);
+  font-size: 14.5px;
+  font-weight: 350;
+  line-height: 1.5;
+  color: var(--ink-mute);
+}
+
+.hero-aside a {
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-decoration-color: color-mix(in srgb, var(--accent) 60%, transparent);
+  text-underline-offset: 3px;
+  transition: color 0.2s, text-decoration-color 0.2s;
+}
+
+.hero-aside a:hover,
+.hero-aside a:focus-visible {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
 .hero-tags {
   display: flex;
   flex-wrap: wrap;
