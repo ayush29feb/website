@@ -49,6 +49,8 @@
   row of papers becomes 6 + 6.
 - Twitter/X, Instagram and LinkedIn icons in the top bar (and as text in the footer). On phones the
   bar drops About to make room.
+- The primary domain is now ayushsaraf.com (www redirects to it), so the bare domain gets its own
+  HTTPS certificate. Canonical and Open Graph URLs follow.
 
 ## 2026-11-30 - Copy audit
 

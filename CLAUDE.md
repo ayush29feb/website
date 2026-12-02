@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Static personal site for Ayush Saraf — Staff Software Engineer at Meta Reality Labs, tech lead for
 Meta Horizon Hyperscape. Plain HTML/CSS/JS, no build step, no dependencies. Deployed to GitHub Pages
-on the custom domain in `CNAME` (www.ayushsaraf.com).
+on the custom domain in `CNAME` (ayushsaraf.com; GitHub redirects www to it).
 
 The hero renders a real 3D Gaussian splat scene in WebGL2, written for this site.
 
