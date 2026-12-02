@@ -11,6 +11,10 @@
   per voxel (`--voxel`) when a lighter file is wanted.
 - Framing tuned per breakpoint for a half-body figure, clear of the nav, HUD and headline.
 - The depth sort runs a few times a second during the sway rather than every frame.
+- The camera orbits the figure itself and a screen-space shift places it on the page, so it no
+  longer slides across the hero or gets viewed at an angle. Sway cut from ±23° to ±6°, drag to ±11°,
+  since the capture is shallow and shears when seen far off-axis.
+- The load-in reveal is slower and softer: 3.6 s with an eased fade per gaussian, instead of 1.4 s.
 
 ## 2026-11-30 - Copy audit
 

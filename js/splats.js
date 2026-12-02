@@ -520,6 +520,7 @@
     'uniform mat4 uView;',
     'uniform vec2 uFocal;',
     'uniform vec2 uViewport;',
+    'uniform vec2 uShift;',
     'uniform float uReveal;',
     'uniform int uMode;',
     'out vec4 vColor;',
@@ -532,7 +533,7 @@
     '  vec4 d1 = texelFetch(uData, p0 + ivec2(1,0), 0);',
     '  vec4 d2 = texelFetch(uData, p0 + ivec2(2,0), 0);',
     '  vec4 d3 = texelFetch(uData, p0 + ivec2(3,0), 0);',
-    '  float grow = clamp((uReveal - d1.w * 0.55) / 0.3, 0.0, 1.0);',
+    '  float grow = smoothstep(0.0, 1.0, clamp((uReveal - d1.w * 0.6) / 0.4, 0.0, 1.0));',
     '  if (grow <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
     '  vec3 cam = (uView * vec4(d0.xyz, 1.0)).xyz;',
     '  float z = -cam.z;',
@@ -559,7 +560,7 @@
     '  vec2 px = e1 * (aCorner.x * r1) + e2 * (aCorner.y * r2);',
     '  vec2 ndc = vec2(2.0 * uFocal.x * cam.x / z / uViewport.x,',
     '                  2.0 * uFocal.y * cam.y / z / uViewport.y);',
-    '  gl_Position = vec4(ndc + px * 2.0 / uViewport, 0.0, 1.0);',
+    '  gl_Position = vec4(ndc + px * 2.0 / uViewport + uShift, 0.0, 1.0);',
     '  vColor = vec4(d3.rgb, d0.w * grow);',
     '  vCorner = aCorner;',
     '}'
@@ -653,6 +654,7 @@
     focal: gl.getUniformLocation(prog, 'uFocal'),
     viewport: gl.getUniformLocation(prog, 'uViewport'),
     reveal: gl.getUniformLocation(prog, 'uReveal'),
+    shift: gl.getUniformLocation(prog, 'uShift'),
     mode: gl.getUniformLocation(prog, 'uMode')
   };
   var BGU = {
@@ -774,23 +776,25 @@
   var cam = {
     az: 0, el: 0.05, dist: 2.3,
     tAz: 0, tEl: 0.05, tDist: 2.3,
-    targetX: 0, targetY: 0
+    targetX: 0, targetY: 0,
+    shiftX: 0, shiftY: 0           // screen-space (NDC) offset of the image
   };
-  // A photo relief is only valid near-frontal, so the portrait sways instead
-  // of orbiting all the way around. A loaded capture gets free orbit.
+  // A photo relief or a frontal capture is only valid near-frontal, so the
+  // portrait sways instead of orbiting all the way around, within limits set
+  // per figure (FRAMES). A dropped capture gets free orbit.
   var portraitMode = true;
-  var AZ_LIMIT = 0.7;
   var autoRotate = true;
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var view = new Float32Array(16);
 
   function clampAz(a) {
-    return portraitMode ? Math.max(-AZ_LIMIT, Math.min(AZ_LIMIT, a)) : a;
+    if (!portraitMode) return a;
+    var lim = FRAMES[figure].azLimit;
+    return Math.max(-lim, Math.min(lim, a));
   }
   function clampEl(e) {
-    return portraitMode
-      ? Math.max(-0.32, Math.min(0.42, e))
-      : Math.max(-0.55, Math.min(1.22, e));
+    var r = portraitMode ? FRAMES[figure].el : [-0.55, 1.22];
+    return Math.max(r[0], Math.min(r[1], e));
   }
 
   var dragging = false, lastX = 0, lastY = 0, pointerId = null;
@@ -907,6 +911,7 @@
         portraitMode = false;
         uploadScene(s);
         cam.targetX = 0; cam.targetY = 0;
+        cam.shiftX = 0; cam.shiftY = 0;
         cam.tDist = 2.6; cam.tEl = 0.3;
       }
     });
@@ -915,6 +920,7 @@
   /* ---------------------------------------------------------------- loop -- */
 
   var FOV = 0.82;                      // vertical field of view, radians
+  var REVEAL_MS = 3600;                // gaussians fade in over this, in random order
   var dpr = Math.min(window.devicePixelRatio || 1, 1.25);
   var W = 1, H = 1;
 
@@ -922,13 +928,29 @@
   // canvas has a narrow horizontal field, so the camera has to pull back.
   // Wide screens push the subject right, clearing space for the headline;
   // narrow ones centre it and lift it above the copy.
-  // Per figure, per band (narrow, mid, wide): the world half-width that must
-  // fit across, the nearest the camera may come, where the camera aims in x,
-  // and how far up the screen (NDC) the figure is lifted. The capture is a
-  // tall half-body, so it sits further back than the head-and-shoulders photo.
+  //
+  // The camera always aims at the figure's own centre and orbits it; the
+  // figure is placed on the page with a screen-space shift instead. Aiming
+  // off to one side would make the figure slide across the screen during the
+  // sway and be seen obliquely, which shears a shallow capture.
+  //
+  // Per figure: centre (world), then per band (narrow, mid, wide) the world
+  // half-width that must fit across, the nearest the camera may come, where
+  // the figure sits relative to the old aim point (x) and how far it is lifted
+  // (NDC); then the sway (azimuth amplitude, elevation base and amplitude) and
+  // the drag limits. The capture is a tall half-body with little depth, so it
+  // sits further back and moves far less than the photo relief.
   var FRAMES = {
-    photo:   { halfW: [0.86, 0.86, 0.95], near: [2.2, 2.2, 2.2], x: [0, -0.3, -0.52], lift: [0.46, 0.2, 0.06] },
-    capture: { halfW: [0.86, 0.86, 0.95], near: [2.75, 3.0, 2.3], x: [0.095, -0.55, -0.64], lift: [0.3, 0.0, 0.04] }
+    photo: {
+      center: [0.095, -0.012],
+      halfW: [0.86, 0.86, 0.95], near: [2.2, 2.2, 2.2], x: [0, -0.3, -0.52], lift: [0.46, 0.2, 0.06],
+      sway: [0.4, 0.05, 0.07], azLimit: 0.7, el: [-0.32, 0.42]
+    },
+    capture: {
+      center: [0.095, -0.012],
+      halfW: [0.86, 0.86, 0.95], near: [2.75, 3.0, 2.3], x: [0.095, -0.55, -0.64], lift: [0.3, 0.0, 0.04],
+      sway: [0.11, 0.035, 0.02], azLimit: 0.2, el: [-0.06, 0.14]
+    }
   };
   var figure = 'photo';
 
@@ -943,8 +965,13 @@
     var F = FRAMES[figure];
     var dist = Math.max(F.near[band], Math.min(5.0, F.halfW[band] / Math.max(0.08, tanX)));
 
-    cam.targetX = F.x[band];
-    cam.targetY = 0.08 - F.lift[band] * dist * tanY;
+    // where the old off-centre aim put the figure, as a screen offset
+    var aimX = F.x[band];
+    var aimY = 0.08 - F.lift[band] * dist * tanY;
+    cam.targetX = F.center[0];
+    cam.targetY = F.center[1];
+    cam.shiftX = (F.center[0] - aimX) / (dist * tanX);
+    cam.shiftY = (F.center[1] - aimY) / (dist * tanY);
     cam.tDist = dist;
   }
 
@@ -981,8 +1008,9 @@
 
     if (autoRotate && !reduceMotion && !dragging) {
       if (portraitMode) {
-        cam.tAz = Math.sin(now * 0.000165) * 0.4;
-        cam.tEl = 0.05 + Math.sin(now * 0.000098) * 0.07;
+        var sw = FRAMES[figure].sway;
+        cam.tAz = Math.sin(now * 0.000165) * sw[0];
+        cam.tEl = sw[1] + Math.sin(now * 0.000098) * sw[2];
       } else {
         cam.tAz += dt * 0.085;
       }
@@ -1027,7 +1055,8 @@
     gl.uniformMatrix4fv(U.view, false, view);
     gl.uniform2f(U.focal, fx, fy);
     gl.uniform2f(U.viewport, W, H);
-    gl.uniform1f(U.reveal, reduceMotion ? 1 : Math.min(1, (now - revealStart) / 1400));
+    gl.uniform2f(U.shift, cam.shiftX, cam.shiftY);
+    gl.uniform1f(U.reveal, reduceMotion ? 1 : Math.min(1, (now - revealStart) / REVEAL_MS));
     gl.uniform1i(U.mode, mode);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
     gl.bindVertexArray(null);
@@ -1054,6 +1083,7 @@
     started = true;
     portraitMode = !!isPortrait;
     figure = fig || 'photo';
+    if (portraitMode) cam.el = cam.tEl = FRAMES[figure].sway[1];
     framing();
     cam.dist = cam.tDist;
     uploadScene(s);

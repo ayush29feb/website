@@ -54,8 +54,14 @@ Scene sources:
 - **Capture (default)** — `data/ayush.splat`, a real 607k-gaussian capture of Ayush. It is streamed
   (`startCapture()`): records are stored most-important first, so the first 5% already reads as the
   figure, and later chunks are appended with `growScene()`, which uploads only the new texture rows.
-  It is a frontal capture (shallow depth), so it uses the same sway-not-orbit `portraitMode` as the
-  photo, with its own framing in `FRAMES.capture`.
+  It is a frontal capture with little depth (about a sixth of its height), so off-axis it shears
+  like a cutout: it sways only ±0.11 rad and drags to ±0.2 rad (`FRAMES.capture`), versus ±0.4 and
+  ±0.7 for the photo relief.
+
+In `portraitMode` the camera always aims at, and orbits, the figure's own centre; the figure is
+placed on the page by a screen-space shift (`uShift`) computed in `framing()`. Do not move it by
+aiming the camera elsewhere — that slides the figure across the screen as it sways and views it
+obliquely.
 - **Photo** — `buildPortrait()` turns `images/ayush.png` into splats: one gaussian per sampled
   opaque pixel on a dome + luminance relief, with a sparse darker shell behind. The fallback when
   the capture cannot be fetched, or via `?scene=photo`.
