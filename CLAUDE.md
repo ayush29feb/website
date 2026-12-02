@@ -146,24 +146,34 @@ GL background.
   arrows move, `esc` closes. Taps on it, and on any control over the hero, never blast the splats
   (`offCloud()` in `js/splats.js`). Adding a section means adding a row there too.
 - Behind the page, the **kite & wind** canvas (`.windfield`, `js/site.js`) shows a downwinder from
-  above.
-  - The page is a channel through marshland, and the wind blows down it. The banks are faint
-    shorelines with map-style marsh tufts and the odd pool. They keep to the margins, so content
-    sits in open water.
-  - A kiteboarder starts right under the nav and carves S-turns down the channel as you scroll. They
-    are always on screen, settling a third of the way down the viewport.
-  - The kite flies small and well ahead downwind on four lines, out to one side of the wind window.
-    It crosses over only when the rider commits to the next turn. Its shadow falls on the water.
-  - Behind the board the wake is a foam band (a wash, broken edges, ribs and flecks) that widens
-    and fades.
-  - Gusts drift down the channel at angles that vary down the page (`windAng`). One that passes
-    near the kite shoves and rolls it on a spring.
-  - Everything is a pure function of page y (`center`, `halfW`, `bank`, `riderX`), so nothing is
-    precomputed, only what is on screen is drawn, and scrolling up retraces the run.
+  above. It must stay out of the content: everything busy lives in the margins.
+  - The page is open water. Faint marsh shorelines run through the margins (`bank`), with
+    map-style tufts and the odd pool on the land side.
+  - Each section number (`.sec-head .label`) sits on a small island: a tinted blob with a shore, a
+    dotted shoal and a few tufts. Anchors are measured from layout offsets, not client rects, since
+    the headings slide in.
+  - Whitecaps are tiny twinkling flecks, mostly in the margins, rarely over content, and none over
+    content on phones.
+  - The wind blows from the top left (`windAng`, about 0.62 rad off straight down). Gusts drift
+    through the margins and fade out before the content.
+  - A kiteboarder (`kiter()`, only when the margin is at least 78px and the screen is not narrow)
+    starts below the hero's stats and rides down close to the right shore (`riderX`) as you scroll,
+    settling a third of the way down the viewport.
+    - The kite flies downwind at about 45° to the lower right. It is pulled in toward straight
+      down when the margin is too tight, and never leaves the screen.
+    - A foam wake trails behind. A gust passing near the kite shoves and rolls it on a spring.
+  - On phones only the shorelines and the islands are drawn.
   - Layering: the canvas is fixed at `z-index: 1`, above the hero's opaque GL background, and the
     hero copy, `main` and `.foot` sit at `z-index: 2` over it. Keep any new top-level content
     above it too.
   - Under reduced motion it is static and redrawn on scroll.
+- tiny-world-model embeds each game's demo page.
+  - On desktop the iframe is cropped to the game card (`data-ha`/`data-hb`: card height = ha ×
+    width + hb, measured on the demo pages).
+  - Under 620px the demo can't be cropped (its header wraps, and its touch controls sit below the
+    screen), so the game opens in a full-screen sheet over the page (`.play-sheet`). Back, Esc or ×
+    close it, and closing unloads the model.
+  - START GAME (`.play-cta`) is an arcade-style button.
 - Layout is a 12-column grid used asymmetrically (section label in columns 1–3, content from 4).
   Avoid uniform card grids; mix spans.
 

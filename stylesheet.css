@@ -94,6 +94,7 @@ a { color: inherit; text-decoration: none; }
 ::selection { background: var(--accent-wash); }
 
 @media (prefers-reduced-motion: reduce) {
+  .play-cta-arrow { animation: none; }
   html { scroll-behavior: auto; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -1315,35 +1316,131 @@ h1 {
   opacity: 0.85;
 }
 
-button.play-cta {
-  appearance: none;
-  border: 0;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.2s ease;
-}
-
-button.play-cta:hover { background: rgba(10, 10, 10, 0.9); }
-
-.play-cta b {
-  font-weight: 600;
-  color: inherit;          /* the global b{color:var(--ink)} is invisible here */
-}
-
+/* START GAME: an arcade button, square and chunky, with a hard shadow that
+   it presses down into */
 .play-cta {
+  --cta-glow: #ffcc4d;
   position: absolute;
   left: 50%;
-  bottom: 18px;
-  transform: translateX(-50%);
-  padding: 9px 18px;
-  border-radius: 999px;
-  background: rgba(10, 10, 10, 0.74);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 15px 26px 12px;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  background: #141518;
+  box-shadow: 5px 5px 0 var(--cta-glow);
   color: #fff;
-  font-size: 13.5px;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
   white-space: nowrap;
+  cursor: pointer;
+  appearance: none;
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
 }
+
+.play-cta-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.play-cta-arrow {
+  font-size: 13px;
+  color: var(--cta-glow);
+  animation: cta-blink 1.1s steps(1) infinite;
+}
+
+.play-cta-sub {
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.play-cta:hover {
+  transform: translate(calc(-50% - 2px), calc(-50% - 2px));
+  box-shadow: 7px 7px 0 var(--cta-glow);
+}
+
+.play-cta:active {
+  transform: translate(calc(-50% + 3px), calc(-50% + 3px));
+  box-shadow: 2px 2px 0 var(--cta-glow);
+}
+
+.play-cta:focus-visible {
+  outline: 2px solid var(--cta-glow);
+  outline-offset: 4px;
+}
+
+@keyframes cta-blink {
+  50% { opacity: 0; }
+}
+
+@media (max-width: 560px) {
+  .play-cta { padding: 13px 20px 10px; }
+  .play-cta-main { font-size: 16px; gap: 10px; }
+}
+
+/* On phones a game opens full screen, over the page, with its touch controls */
+.play-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  background: #0f1012;
+}
+
+.play-sheet[hidden] { display: none; }
+
+.play-sheet-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 52px;
+  padding: 0 8px 0 18px;
+  padding-top: env(safe-area-inset-top);
+  box-sizing: content-box;
+  color: #fff;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.play-sheet-close {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.play-sheet-close:focus-visible { outline: 2px solid #ffcc4d; outline-offset: -4px; }
+
+.play-sheet iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #f4f3ef;
+}
+
+.play-open { overflow: hidden; }
+
 
 .play-note { grid-column: 1 / span 12; }
 

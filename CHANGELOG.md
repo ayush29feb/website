@@ -10,12 +10,14 @@
 - tiny-world-model: four games now. The new Dungeon model (116 MB) has its own button, and the
   run-and-gun loads the new, smaller model: 31 MB instead of 116.
 - New background: a downwinder, seen from above.
-  - The page is a channel winding through faint marshland.
-  - A kiteboarder starts at the very top and carves S-turns down it as you scroll, always on
-    screen.
-  - The kite flies ahead downwind on four lines, and the wake is a foam band that fades behind
-    them.
-  - Gusts drift down the channel and nudge the kite.
+  - Faint marsh shorelines run through the margins, each section number sits on a small island,
+    and whitecaps twinkle on the water.
+  - A kiteboarder rides down close to the right shore as you scroll, with the wind from the top
+    left and the kite downwind at 45°, leaving a foam wake. Gusts drift through the margins and
+    nudge the kite.
+  - Nothing crosses the content, and phones keep only the shorelines and islands.
+- tiny-world-model plays on phones now: the game opens full screen inside the site instead of
+  leaving for the demo site. The play button is a chunky arcade START GAME.
 
 ## 2026-12-01 - Responsive pass and a section menu
 
