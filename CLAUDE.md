@@ -157,10 +157,15 @@ GL background.
   - The wind blows from the top left (`windAng`, about 0.62 rad off straight down). Gusts drift
     through the margins and fade out before the content.
   - A kiteboarder (`kiter()`, only when the margin is at least 78px and the screen is not narrow)
-    starts below the hero's stats and rides down close to the right shore (`riderX`) as you scroll,
-    settling a third of the way down the viewport.
-    - The kite flies downwind at about 45° to the lower right. It is pulled in toward straight
-      down when the margin is too tight, and never leaves the screen.
+    starts below the hero's stats and rides a route as you scroll, settling a third of the way down
+    the viewport. The route (`measure()`, an SVG path sampled every `STEP` px, looked up with
+    `routeAt`) runs down a shore lane and crosses to the other lane in the gap between sections.
+    On each crossing to the left it carves a full loop around that section's island.
+    - The kite flies downwind at about 45°, down-right in the right lane and down-left in the
+      left. Mid-crossing it leads the rider instead. It is pulled in when the margin is too
+      tight, and never leaves the screen.
+    - Clicking the kiter opens Instagram: a transparent `.kiter-link` follows the rider and kite,
+      clipped to the margin, so it is hidden mid-crossing and never covers content.
     - A foam wake trails behind. A gust passing near the kite shoves and rolls it on a spring.
   - On phones only the shorelines and the islands are drawn.
   - Layering: the canvas is fixed at `z-index: 1`, above the hero's opaque GL background, and the

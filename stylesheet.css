@@ -1643,8 +1643,19 @@ main,
   z-index: 2;
 }
 
+/* Follows the kiter (js/site.js); clicking it opens Instagram. */
+.kiter-link {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  cursor: pointer;
+}
+
 @media print {
-  .windfield { display: none; }
+  .windfield,
+  .kiter-link { display: none !important; }
 }
 
 /* ------------------------------------------------------------- reveals -- */

@@ -12,10 +12,12 @@
 - New background: a downwinder, seen from above.
   - Faint marsh shorelines run through the margins, each section number sits on a small island,
     and whitecaps twinkle on the water.
-  - A kiteboarder rides down close to the right shore as you scroll, with the wind from the top
-    left and the kite downwind at 45°, leaving a foam wake. Gusts drift through the margins and
-    nudge the kite.
-  - Nothing crosses the content, and phones keep only the shorelines and islands.
+  - A kiteboarder rides down the shore as you scroll, crossing to the other side in the gaps
+    between sections and looping around the islands. The wind comes from the top, the kite flies
+    downwind at 45°, and a foam wake trails behind. Gusts drift through the margins and nudge the
+    kite. Clicking the kiter opens Instagram.
+  - Only the crossings pass over the page, and only between sections. Phones keep only the
+    shorelines and islands.
 - tiny-world-model plays on phones now: the game opens full screen inside the site instead of
   leaving for the demo site. The play button is a chunky arcade START GAME.
 

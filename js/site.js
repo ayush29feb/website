@@ -279,37 +279,127 @@
         + 2.5 * Math.sin(py * 0.031 + s) + 1.5 * Math.sin(py * 0.083 + 2 * s);
       return s > 0 ? W - x : x;
     };
-    var carve = function (py) {
-      return 0.82 * Math.sin(py / 1250 * TAU - 1.9) + 0.18 * Math.sin(py / 540 * TAU + 0.9);
-    };
-    // the rider keeps close to the right shore, weaving a little
-    var riderX = function (py) {
-      return W - margin * 0.52 + Math.min(10, margin * 0.07) * carve(py);
-    };
-    // the wind blows from the top left: its angle off straight down, toward
-    // the right, drifting a little down the page and over time
-    var windAng = function (py) {
-      return 0.62 + 0.1 * Math.sin(py * 0.0017 + clock * 0.11) + 0.05 * Math.sin(py * 0.0057 - clock * 0.23);
+    // the wind blows from the top left over the right margin and from the top
+    // right over the left (s = +1 or -1): its angle off straight down, out
+    // toward that side, drifting a little down the page and over time
+    var windAng = function (py, s) {
+      return s * (0.62 + 0.1 * Math.sin(py * 0.0017 + clock * 0.11) + 0.05 * Math.sin(py * 0.0057 - clock * 0.23));
     };
     var kiter = function () { return !narrow && margin >= 78; };
+    var pageXY = function (el) {
+      var x = 0, y = 0, n = el;
+      while (n) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+      return { x: x, y: y };
+    };
 
-    // section numbers, each on a small island
+    // section numbers, each on a small island; measured from layout offsets,
+    // not client rects, since the headings slide in as they reveal
     var islands = [];
+    var islandOf = function (el, i) {
+      var o = pageXY(el), w = el.offsetWidth, h = el.offsetHeight;
+      var tw = w, th = h, dx = 0, dy = 0;               // the text's own box in the label
+      try {
+        var rg = document.createRange(); rg.selectNodeContents(el);
+        var rr = rg.getBoundingClientRect(), er = el.getBoundingClientRect();
+        tw = rr.width; th = rr.height; dx = rr.left - er.left; dy = rr.top - er.top;
+      } catch (err) {}
+      return { x: o.x + dx + tw / 2, py: o.y + dy + th / 2, w: tw, h: th, seed: i * 2.7 + 1.3 };
+    };
+
+    // ---- the rider's route ----
+    // Down the right margin from the top; in the whitespace above each section
+    // it crosses to the other margin. Arriving on the left, it carves a full
+    // loop round that section's island first. The route is an SVG path,
+    // sampled every STEP px; scrolling maps to a distance along it through
+    // waypoints (page y, length), so loops take a little scroll of their own.
+    var NS = 'http://www.w3.org/2000/svg';
+    var meas = document.createElementNS(NS, 'svg');
+    meas.setAttribute('aria-hidden', 'true');
+    meas.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+    var routeEl = document.createElementNS(NS, 'path');
+    meas.appendChild(routeEl);
+    document.body.appendChild(meas);
+    var STEP = 4, xs = [], ys = [], wpY = [], wpL = [], total = 0, startY = 0;
+
     var measure = function () {
-      // layout offsets, not client rects: the headings slide in as they reveal
-      islands = [].map.call(document.querySelectorAll('.sec-head .label'), function (el, i) {
-        var x = 0, y = 0, n = el;
-        while (n) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
-        var w = el.offsetWidth, h = el.offsetHeight;
-        // the text's own box within the label (a block, with padding)
-        var tw = w, th = h, dx = 0, dy = 0;
-        try {
-          var rg = document.createRange(); rg.selectNodeContents(el);
-          var rr = rg.getBoundingClientRect(), er = el.getBoundingClientRect();
-          tw = rr.width; th = rr.height; dx = rr.left - er.left; dy = rr.top - er.top;
-        } catch (err) {}
-        return { x: x + dx + tw / 2, py: y + dy + th / 2, w: tw, h: th, seed: i * 2.7 + 1.3 };
+      var secs = [].slice.call(document.querySelectorAll('main section.sec'));
+      islands = [];
+      var byIndex = secs.map(function (sec, i) {
+        var lab = sec.querySelector('.sec-head .label');
+        var il = lab ? islandOf(lab, i) : null;
+        if (il) islands.push(il);
+        return il;
       });
+      xs = []; ys = [];
+      if (!kiter()) return;
+
+      var f = function (n) { return n.toFixed(1); };
+      var xR = W - margin * 0.52, xL = margin * 0.52;
+      var x = xR, y = startY = navH + 96;
+      var d = 'M' + f(x) + ' ' + f(y);
+      var wps = [[y, 0]];
+      var add = function (seg, Y) {
+        d += seg;
+        routeEl.setAttribute('d', d);
+        wps.push([Y, routeEl.getTotalLength()]);
+      };
+      var hero = document.querySelector('.hero');
+      var prev = hero ? pageXY(hero).y + hero.offsetHeight : y + 200;
+
+      secs.forEach(function (sec, i) {
+        var head = sec.querySelector('.sec-head') || sec;
+        var top = pageXY(head).y;
+        var gs = Math.max(y + 2, prev + 14), ge = Math.max(gs + 40, top - 12);
+        var toLeft = x > W / 2;
+        var il = byIndex[i];
+        if (toLeft && il) {
+          // across the gap to the top of a loop round the island, heading left
+          var rx = (il.w / 2 + 22) * 1.45 + 10, ry = (il.h / 2 + 11) * 1.55 + 9;
+          var tx = il.x, ty = il.py - ry;
+          gs = Math.max(y + 2, Math.min(gs, ty - 50));
+          if (gs > y + 1) add(' L' + f(x) + ' ' + f(gs), gs);
+          add(' C' + f(x) + ' ' + f(gs + (ty - gs) * 0.7) + ' ' + f(tx + 220) + ' ' + f(ty) + ' ' + f(tx) + ' ' + f(ty), ty);
+          add(' A' + f(rx) + ' ' + f(ry) + ' 0 0 0 ' + f(tx) + ' ' + f(il.py + ry), il.py);
+          add(' A' + f(rx) + ' ' + f(ry) + ' 0 0 0 ' + f(tx) + ' ' + f(ty), il.py + 30);
+          var ey = il.py + ry + 80;
+          add(' C' + f(tx - 70) + ' ' + f(ty) + ' ' + f(xL) + ' ' + f(ey - 60) + ' ' + f(xL) + ' ' + f(ey), ey);
+          x = xL; y = ey;
+        } else {
+          var nx = toLeft ? xL : xR, hh = ge - gs;
+          if (gs > y + 1) add(' L' + f(x) + ' ' + f(gs), gs);
+          add(' C' + f(x) + ' ' + f(gs + hh * 0.5) + ' ' + f(nx) + ' ' + f(ge - hh * 0.5) + ' ' + f(nx) + ' ' + f(ge), ge);
+          x = nx; y = ge;
+        }
+        var pb = parseFloat(getComputedStyle(sec).paddingBottom) || 0;
+        prev = pageXY(sec).y + sec.offsetHeight - pb;
+      });
+      var end = Math.max(y + 40, document.documentElement.scrollHeight - 30);
+      add(' L' + f(x) + ' ' + f(end), end);
+
+      total = routeEl.getTotalLength();
+      for (var L = 0; L <= total; L += STEP) {
+        var pt = routeEl.getPointAtLength(L);
+        xs.push(pt.x); ys.push(pt.y);
+      }
+      wpY = wps.map(function (w) { return w[0]; });
+      wpL = wps.map(function (w) { return w[1]; });
+    };
+
+    // the distance along the route for a page y the rider should be at
+    var lengthAt = function (Y) {
+      if (!wpY.length || Y <= wpY[0]) return 0;
+      for (var i = 1; i < wpY.length; i++) {
+        if (Y < wpY[i]) return wpL[i - 1] + (Y - wpY[i - 1]) / Math.max(1, wpY[i] - wpY[i - 1]) * (wpL[i] - wpL[i - 1]);
+      }
+      return total;
+    };
+    // position and heading (radians, screen space) at a distance along it
+    var routeAt = function (L) {
+      var n = xs.length;
+      var k = clamp(L / STEP, 0, n - 1), i = Math.min(n - 2, Math.floor(k)), t = k - i;
+      var i0 = Math.max(0, i - 2), i1 = Math.min(n - 1, i + 3);
+      return { x: xs[i] + (xs[i + 1] - xs[i]) * t, y: ys[i] + (ys[i + 1] - ys[i]) * t,
+        a: Math.atan2(ys[i1] - ys[i0], xs[i1] - xs[i0]) };
     };
 
     // ---- gusts: thin wavy streaks drifting down the channel ----
@@ -318,7 +408,7 @@
       g.len = 50 + Math.random() * 110;
       g.x = Math.random() < 0.5 ? Math.random() * margin - g.len * 0.4 : W - Math.random() * margin - g.len * 0.4;
       g.y = anywhere ? Math.random() * H : -g.len - Math.random() * H * 0.4;
-      var an = windAng(g.y + window.scrollY) + (Math.random() - 0.5) * 0.14;
+      var an = windAng(g.y + window.scrollY, g.x < W / 2 ? -1 : 1) + (Math.random() - 0.5) * 0.14;
       g.dx = Math.sin(an); g.dy = Math.cos(an);
       g.v = 36 + Math.random() * 60;
       g.amp = 1.5 + Math.random() * 4;
@@ -564,18 +654,19 @@
     };
 
     // ---- the wake: a foam band behind the board, widening and fading ----
-    var drawWake = function (pyR, sy, fade, start) {
-      var len = H * 0.9, step = 4;
-      var a = Math.max(start, pyR - len);
-      if (pyR - a < 12) return;
+    var drawWake = function (Lr, sy, fade) {
+      var len = H * 0.9;
+      var i1 = Math.floor((Lr - 8) / STEP), i0 = Math.max(0, Math.ceil((Lr - len) / STEP));
+      if (i1 - i0 < 3) return;
       var pts = [];
-      for (var py = pyR - 8; py >= a; py -= step) {
-        var x = riderX(py), dx = (riderX(py + 2) - riderX(py - 2)) / 4;
-        var nl = Math.sqrt(1 + dx * dx);
-        var d = pyR - py;
-        pts.push({ x: x, y: py - sy, py: py, nx: 1 / nl, ny: -dx / nl, tx: dx / nl, ty: 1 / nl,
-          sp: 1.4 + Math.min(9, d * 0.028) + Math.sin(py * 0.05),
-          al: Math.pow(1 - d / len, 1.7) * fade });
+      for (var i = i1; i >= i0; i--) {
+        var j0 = Math.max(0, i - 1), j1 = Math.min(xs.length - 1, i + 1);
+        var tx = xs[j1] - xs[j0], ty = ys[j1] - ys[j0], tl = Math.sqrt(tx * tx + ty * ty) || 1;
+        tx /= tl; ty /= tl;
+        var dd = Lr - i * STEP;
+        pts.push({ x: xs[i], y: ys[i] - sy, py: i * STEP, nx: -ty, ny: tx, tx: tx, ty: ty,
+          sp: 1.4 + Math.min(9, dd * 0.028) + Math.sin(i * 0.2),
+          al: Math.pow(1 - dd / len, 1.7) * fade });
       }
       ctx.save();
       ctx.lineCap = 'round';
@@ -595,7 +686,7 @@
       ctx.lineWidth = 0.9;
       for (i = 1; i < pts.length; i++) {
         p = pts[i]; q = pts[i - 1];
-        var k = Math.round(p.py / step);
+        var k = Math.round(p.py / STEP);
         // broken foam edges
         for (var s2 = -1; s2 <= 1; s2 += 2) {
           if (hash(k * 1.37 + s2 * 9.1) < 0.28) continue;
@@ -626,9 +717,35 @@
       ctx.restore();
     };
 
+    // The kiter links to Instagram: a transparent link follows the rider and
+    // kite, clipped to the margin so it never covers the content. It is out
+    // of the tab order; the hero's own Instagram link is the accessible one.
+    var kl = document.createElement('a');
+    kl.className = 'kiter-link';
+    kl.href = 'https://www.instagram.com/ayush29feb/';
+    kl.target = '_blank';
+    kl.rel = 'noopener';
+    kl.tabIndex = -1;
+    kl.title = 'Kiting, on Instagram';
+    kl.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(kl);
+    var klOn = false, klHot = false;
+    kl.addEventListener('mouseenter', function () { klHot = true; });
+    kl.addEventListener('mouseleave', function () { klHot = false; });
+    var placeLink = function (x0, y0, x1, y1) {
+      if (x1 - x0 < 18 || y1 - y0 < 18) {
+        if (klOn) { kl.style.display = 'none'; klOn = false; klHot = false; }
+        return;
+      }
+      kl.style.transform = 'translate(' + Math.round(x0) + 'px,' + Math.round(y0) + 'px)';
+      kl.style.width = Math.round(x1 - x0) + 'px';
+      kl.style.height = Math.round(y1 - y0) + 'px';
+      if (!klOn) { kl.style.display = 'block'; klOn = true; }
+    };
+
     var spray = [];
     var gust = 0, lastY = window.scrollY, lastT = performance.now(), clock = 0;
-    var cur = -1, ko = 0, kv = 0, roll = 0, rv = 0, kprev = null;
+    var cur = -1, ko = 0, kv = 0, roll = 0, rv = 0, kprev = null, kAng = null;
 
     var frame = function (now) {
       var dt = Math.min(0.05, (now - lastT) / 1000);
@@ -641,7 +758,7 @@
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
-      var fade = 0.66;
+      var fade = klHot ? 0.95 : 0.66;
 
       // the shore, fainter over the hero, then islands and whitecaps
       var mf = clamp(0.45 + (sy + H * 0.5 - heroH * 0.6) / heroH, 0.45, 1);
@@ -649,19 +766,19 @@
       drawSpecks(sy, mf);
       drawIslands(sy, 1);
 
-      if (kiter()) {
-        // where the rider is: near the top of the page at first (below the
-        // hero's stats), settling to a third of the way down as you scroll
-        var start = navH + 96;
+      var linked = false;
+      if (kiter() && xs.length > 2) {
+        // where the rider should be: near the top of the page at first (below
+        // the hero's stats), settling to a third of the way down as you
+        // scroll; that page y maps to a distance along the route
         var e = clamp(sy / (H * 0.8), 0, 1);
         e = e * e * (3 - 2 * e);
-        var target = sy + start + (H * 0.32 - start) * e;
-        if (cur < 0 || reduce) cur = target;
-        else cur += (target - cur) * Math.min(1, dt * 6);
-        var pyR = cur;
+        var Lt = lengthAt(sy + startY + (H * 0.32 - startY) * e);
+        if (cur < 0 || reduce) cur = Lt;
+        else cur += (Lt - cur) * Math.min(1, dt * 5);
         var size = 0.9;
 
-        drawWake(pyR, sy, fade, start);
+        drawWake(cur, sy, fade);
 
         // gusts, in the margins
         if (!reduce) {
@@ -674,7 +791,7 @@
           gusts.forEach(function (g) {
             var sp = g.v * (1 + gust * 2) * dt;
             g.x += g.dx * sp; g.y += g.dy * sp;
-            if (g.y > H + 20 || g.x > W + 20) spawn(g, false);
+            if (g.y > H + 20 || g.x > W + 20 || g.x < -g.len - 20) spawn(g, false);
             var mx = g.x + g.dx * g.len / 2;
             var into = Math.min(mx - margin, W - margin - mx);           // > 0 over the content
             var fd = Math.min(1, (g.y + g.len) / 100, (H - g.y) / 100, 1 - into / 40);
@@ -691,13 +808,15 @@
           ctx.globalAlpha = 1;
         }
 
-        // the rider and their heading down the shore
-        var rx = riderX(pyR), ry = pyR - sy;
-        var dX = (riderX(pyR + 3) - riderX(pyR - 3)) / 6;
-        var head = Math.atan2(1, dX);
+        // the rider, and their heading along the route
+        var here = routeAt(cur);
+        var rx = here.x, pyR = here.y, ry = pyR - sy, head = here.a;
 
-        // the kite flies downwind, about 45 degrees out to the right; a spring
-        // holds it there, and a gust passing close shoves it and rolls it
+        // The kite flies downwind at about 45 degrees out over the margin the
+        // rider is in (down-right on the right, down-left on the left). Riding
+        // across, it leads ahead of them instead, so it stays in the gap; it
+        // swings between the two smoothly. A spring holds it, and a gust
+        // passing close shoves it and rolls it.
         var push = 0;
         if (!reduce && kprev) {
           gusts.forEach(function (g) {
@@ -713,12 +832,21 @@
           roll = clamp(roll + rv * dt, -0.3, 0.3);
         }
         var sweep = reduce ? 0 : Math.sin(clock * 0.8) * 0.08 + Math.sin(clock * 2.3) * 0.03;
-        var ang = 0.16 + windAng(pyR) + sweep + ko;
+        var lane = clamp((rx - W / 2) / Math.max(1, W / 2 - margin * 0.52), -1, 1);
+        var sideA = lane >= 0 ? 0.16 + windAng(pyR, 1) : -0.16 + windAng(pyR, -1);
+        sideA *= Math.min(1, Math.abs(lane) * 1.6);
+        var across = Math.abs(Math.cos(head));               // 1 when riding sideways
+        var lead = clamp(Math.atan2(Math.cos(head), Math.sin(head)), -1.25, 1.25);
+        var aimA = sideA + (lead - sideA) * clamp((across - 0.35) / 0.4, 0, 1);
+        if (kAng === null || reduce) kAng = aimA;
+        else kAng += (aimA - kAng) * Math.min(1, dt * 2.5);
+        var ang = kAng + sweep + ko;
         var R = clamp(margin * 0.55, 56, 100) + (reduce ? 0 : Math.sin(clock * 1.7) * 2 + Math.min(6, Math.abs(push) * 24));
         // keep the kite on screen
         var lim = 26 * size;                    // the kite clear of the edge
-        for (var tries = 0; tries < 10; tries++) {
-          if (rx + Math.sin(ang) * R > W - lim) ang -= 0.1; else break;
+        for (var tries = 0; tries < 12; tries++) {
+          var kx = rx + Math.sin(ang) * R;
+          if (kx > W - lim) ang -= 0.1; else if (kx < lim) ang += 0.1; else break;
         }
         var kd = { x: Math.sin(ang), y: Math.cos(ang) };
 
@@ -771,7 +899,14 @@
         ctx.restore();
         drawRider(r, head, kd, size, fade);
         drawKite(K, ka, size, fade);
+
+        // the link's box: rider, lines and kite, kept to the margin they are in
+        var lx0 = Math.min(r.x, K.x) - 16, lx1 = Math.max(r.x, K.x) + 16;
+        if (rx > W / 2) lx0 = Math.max(lx0, W - margin + 6); else lx1 = Math.min(lx1, margin - 6);
+        placeLink(Math.max(0, lx0), Math.min(r.y, K.y) - 16, Math.min(W, lx1), Math.max(r.y, K.y) + 16);
+        linked = true;
       }
+      if (!linked) placeLink(0, 0, 0, 0);
 
       if (!reduce) requestAnimationFrame(frame);
     };
