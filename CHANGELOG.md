@@ -15,10 +15,17 @@
   longer slides across the hero or gets viewed at an angle. Sway cut from ±23° to ±6°, drag to ±11°,
   since the capture is shallow and shears when seen far off-axis.
 - The load-in reveal is slower and softer: 3.6 s with an eased fade per gaussian, instead of 1.4 s.
-- Camera-conditioned section: the pull quote now says what the model does (1 to 9 images in, one
-  or more videos out along any camera path), the body names the tasks (one image to many views,
-  image to video, image to a 360° turn), and it is described as the base model for AVM, which
-  Jensen Zhou's team made autoregressive.
+- Camera-conditioned section: the pull quote now says what the model does (multiple images in,
+  multiple images or videos out, i.e. multi-perspective), the body explains that composing inputs
+  and outputs gives the tasks (one image to many views, image to video, image to a 360° turn), and
+  it is described as the base model for AVM, which Jensen Zhou's team made autoregressive.
+- The AVM strip gains a second row of AVM's space-and-time results: moving scenes (juggling,
+  cooking, shadow puppets, balloons) from one video or a few synchronized cameras, re-rendered along
+  new camera paths. Trimmed to 5-8 s, 640 px, under 200 KB each.
+- The cursor now disturbs the hero splats: those near the pointer scatter, swirl and drag along its
+  motion, then re-form as it rests or leaves. Off under reduced motion.
+- Removed the About paragraph describing the old photo-based splat portrait.
+- "Playable" in the nav and side rail is now "Tiny World Model" (anchor `#tiny-world-model`).
 
 ## 2026-11-30 - Copy audit
 

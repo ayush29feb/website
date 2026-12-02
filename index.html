@@ -55,7 +55,7 @@
         <nav aria-label="Sections">
           <a href="#hyperscape">Hyperscape</a>
           <a href="#perspective" class="nav-hide">Video models</a>
-          <a href="#playable" class="nav-hide">Playable</a>
+          <a href="#tiny-world-model" class="nav-hide">Tiny World Model</a>
           <a href="#research">Research</a>
           <a href="#making" class="nav-hide">Agents</a>
           <a href="#about">About</a>
@@ -78,7 +78,7 @@
     <nav class="rail" aria-label="Page progress">
       <a href="#hyperscape" data-rail="hyperscape">Hyperscape</a>
       <a href="#perspective" data-rail="perspective">Video models</a>
-      <a href="#playable" data-rail="playable">Playable</a>
+      <a href="#tiny-world-model" data-rail="tiny-world-model">Tiny World Model</a>
       <a href="#research" data-rail="research">Research</a>
       <a href="#making" data-rail="making">Agents</a>
       <a href="#about" data-rail="about">About</a>
@@ -232,14 +232,15 @@
             </div>
 
             <p class="big-note">
-              Give it <b>1 to 9 images</b>. It renders <b>one or more videos</b> of the scene, along any camera
-              path.
+              Multiple images in, multiple images or videos out: one scene, from
+              <b>many perspectives</b>.
             </p>
 
             <div>
               <p>
-                One model for multi-perspective generation: one image to many views, image to video, image to
-                a 360° turn. Every sample above is the same model. Built at Meta Reality Labs with
+                Compose the inputs and outputs differently and the same model does a different task: one
+                image to many views, image to video, image to a 360° turn. Every sample above is that one
+                model. Built at Meta Reality Labs with
                 <a class="link" href="https://ethanweber.me/">Ethan Weber</a>, who tech-led it. Still unpublished.
               </p>
               <p>
@@ -272,11 +273,32 @@
                     <source src="images/avm/r3.mp4" type="video/mp4" />
                   </video>
                 </a>
+                <a class="strip-clip" href="https://autoregressive-view-model.github.io/" aria-label="Juggling in a capture dome, from synchronized cameras, re-rendered along a new path">
+                  <video muted loop playsinline preload="none" poster="images/avm/dyn-juggling.jpg" width="640" height="360" style="aspect-ratio: 640 / 360" data-lazy-video>
+                    <source src="images/avm/dyn-juggling.mp4" type="video/mp4" />
+                  </video>
+                </a>
+                <a class="strip-clip" href="https://autoregressive-view-model.github.io/" aria-label="Cooking in a kitchen, from three synchronized cameras, re-rendered along a new path">
+                  <video muted loop playsinline preload="none" poster="images/avm/dyn-kitchen.jpg" width="640" height="360" style="aspect-ratio: 640 / 360" data-lazy-video>
+                    <source src="images/avm/dyn-kitchen.mp4" type="video/mp4" />
+                  </video>
+                </a>
+                <a class="strip-clip" href="https://autoregressive-view-model.github.io/" aria-label="A shadow-puppet stage, from one video, re-rendered along a new camera path">
+                  <video muted loop playsinline preload="none" poster="images/avm/dyn-puppets.jpg" width="640" height="360" style="aspect-ratio: 640 / 360" data-lazy-video>
+                    <source src="images/avm/dyn-puppets.mp4" type="video/mp4" />
+                  </video>
+                </a>
+                <a class="strip-clip" href="https://autoregressive-view-model.github.io/" aria-label="Hot-air balloons over a field, revisited as the scene moves">
+                  <video muted loop playsinline preload="none" poster="images/avm/dyn-balloons.jpg" width="640" height="360" style="aspect-ratio: 640 / 360" data-lazy-video>
+                    <source src="images/avm/dyn-balloons.mp4" type="video/mp4" />
+                  </video>
+                </a>
               </div>
               <figcaption>
                 <strong>AVM — the Autoregressive View Model</strong>, by <strong>Jensen (Jinghao) Zhou</strong>
                 with Rota Bulò, Rozumny, Zauss,
-                Hedman, Keetha, Torr, Rupprecht and Vedaldi at Meta and Oxford. Their work and their clips:
+                Hedman, Keetha, Torr, Rupprecht and Vedaldi at Meta and Oxford. The bottom row is space and time together: moving scenes, from one video or a few synchronized
+                cameras, re-rendered along new camera paths. Their work and their clips:
                 <a class="link" href="https://autoregressive-view-model.github.io/">project page</a> ·
                 <a class="link" href="https://arxiv.org/abs/2611.23417">paper</a>.
               </figcaption>
@@ -285,8 +307,8 @@
         </div>
       </section>
 
-      <!-- ========================================================== playable -->
-      <section class="sec" id="playable">
+      <!-- ================================================== tiny-world-model -->
+      <section class="sec" id="tiny-world-model">
         <div class="wrap">
           <div class="sec-head up">
             <p class="label">03</p>
@@ -607,11 +629,6 @@
                 I'm a Staff Software Engineer at <a class="link" href="https://about.meta.com/realitylabs/">Meta Reality Labs</a>
                 in New York. I work on getting reconstruction research out of papers and into products — 3D photos,
                 video completion, radiance fields, and now Gaussian splats on a headset.
-              </p>
-              <p>
-                The portrait above is real 3D Gaussian splatting — one gaussian per pixel of a photo, lifted onto a
-                depth relief and rasterized live by a small WebGL2 renderer written for this page. Drag it, or drop a
-                <code>.splat</code> capture onto it.
               </p>
               <p>
                 Say hello — <a class="link" href="mailto:ayush29f@gmail.com">ayush29f@gmail.com</a>.

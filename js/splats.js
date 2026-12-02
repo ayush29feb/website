@@ -523,6 +523,10 @@
     'uniform vec2 uShift;',
     'uniform float uReveal;',
     'uniform int uMode;',
+    'uniform vec3 uMouse;',             // cursor, px from canvas centre; z = strength
+    'uniform vec2 uMouseVel;',          // cursor velocity, px
+    'uniform float uRadius;',           // reach of the disturbance, px
+    'uniform float uTime;',
     'out vec4 vColor;',
     'out vec2 vCorner;',
     'void main() {',
@@ -554,14 +558,34 @@
     '  vec2 e1 = abs(b) < 1e-7 ? (a >= c ? vec2(1.0, 0.0) : vec2(0.0, 1.0))',
     '                          : normalize(vec2(b, l1 - a));',
     '  vec2 e2 = vec2(-e1.y, e1.x);',
-    '  float r1 = min(3.0 * sqrt(l1), 0.45 * uViewport.x) * grow;',
-    '  float r2 = min(3.0 * sqrt(l2), 0.45 * uViewport.x) * grow;',
-    '  if (uMode == 2) { r1 = min(r1, 2.4); r2 = min(r2, 2.4); }',
-    '  vec2 px = e1 * (aCorner.x * r1) + e2 * (aCorner.y * r2);',
     '  vec2 ndc = vec2(2.0 * uFocal.x * cam.x / z / uViewport.x,',
     '                  2.0 * uFocal.y * cam.y / z / uViewport.y);',
-    '  gl_Position = vec4(ndc + px * 2.0 / uViewport + uShift, 0.0, 1.0);',
-    '  vColor = vec4(d3.rgb, d0.w * grow);',
+    // Cursor wake: splats near the pointer are blown outward, swirled and
+    // dragged along its motion, shrinking as they go; each gets its own
+    // random weight so the edge frays instead of moving as a disc. It is a
+    // pure function of the cursor, so the figure re-forms as the push eases.
+    '  vec2 disp = vec2(0.0); float f = 0.0;',
+    '  if (uMouse.z > 0.001) {',
+    '    vec2 c = (ndc + uShift) * 0.5 * uViewport;',
+    '    vec2 off = c - uMouse.xy;',
+    '    float d = length(off);',
+    '    float h = fract(sin(float(aIndex) * 12.9898) * 43758.5453);',
+    '    float rr = uRadius * (0.75 + 0.5 * h);',
+    '    f = exp(-d * d / (rr * rr)) * uMouse.z;',
+    '    vec2 dir = d > 0.5 ? off / d : vec2(cos(h * 6.283), sin(h * 6.283));',
+    '    vec2 tang = vec2(-dir.y, dir.x);',
+    '    float h2 = fract(h * 91.7);',
+    '    disp = (dir * h * h * 1.6 + tang * (h2 - 0.5) * 1.2) * f * uRadius * 0.45',
+    '         + uMouseVel * f * (0.2 + 1.3 * h2)',
+    '         + vec2(sin(uTime * 3.1 + h * 40.0), cos(uTime * 2.6 + h2 * 23.0)) * f * 3.0;',
+    '  }',
+    '  float shrink = 1.0 - 0.4 * f;',
+    '  float r1 = min(3.0 * sqrt(l1), 0.45 * uViewport.x) * grow * shrink;',
+    '  float r2 = min(3.0 * sqrt(l2), 0.45 * uViewport.x) * grow * shrink;',
+    '  if (uMode == 2) { r1 = min(r1, 2.4); r2 = min(r2, 2.4); }',
+    '  vec2 px = e1 * (aCorner.x * r1) + e2 * (aCorner.y * r2);',
+    '  gl_Position = vec4(ndc + (px + disp) * 2.0 / uViewport + uShift, 0.0, 1.0);',
+    '  vColor = vec4(d3.rgb * (1.0 + 0.35 * f), d0.w * grow);',
     '  vCorner = aCorner;',
     '}'
   ].join('\n');
@@ -655,7 +679,11 @@
     viewport: gl.getUniformLocation(prog, 'uViewport'),
     reveal: gl.getUniformLocation(prog, 'uReveal'),
     shift: gl.getUniformLocation(prog, 'uShift'),
-    mode: gl.getUniformLocation(prog, 'uMode')
+    mode: gl.getUniformLocation(prog, 'uMode'),
+    mouse: gl.getUniformLocation(prog, 'uMouse'),
+    mouseVel: gl.getUniformLocation(prog, 'uMouseVel'),
+    radius: gl.getUniformLocation(prog, 'uRadius'),
+    time: gl.getUniformLocation(prog, 'uTime')
   };
   var BGU = {
     aspect: gl.getUniformLocation(bgProg, 'uAspect'),
@@ -798,6 +826,46 @@
   }
 
   var dragging = false, lastX = 0, lastY = 0, pointerId = null;
+
+  // The cursor disturbs the splats it passes over. Tracked on the window, not
+  // the canvas, because the headline sits on top of the canvas. `wake` chases
+  // the pointer on a spring so the disturbance trails and overshoots a little,
+  // and `push` swells while the pointer moves and ebbs when it rests or leaves.
+  var ptr = { x: 0, y: 0, in: false, moved: -1e9 };
+  var wake = { x: 0, y: 0, vx: 0, vy: 0, push: 0, pushV: 0, svx: 0, svy: 0 };
+  window.addEventListener('pointermove', function (e) {
+    var r = canvas.getBoundingClientRect();
+    var x = e.clientX - r.left, y = e.clientY - r.top;
+    var inside = x >= 0 && y >= 0 && x <= r.width && y <= r.height;
+    var nx = (x - r.width / 2) * dpr, ny = (r.height / 2 - y) * dpr;
+    if (inside && !ptr.in) { wake.x = nx; wake.y = ny; wake.vx = wake.vy = 0; }
+    ptr.x = nx; ptr.y = ny; ptr.in = inside;
+    if (inside) ptr.moved = performance.now();
+  }, { passive: true });
+  document.addEventListener('pointerleave', function () { ptr.in = false; });
+  window.addEventListener('blur', function () { ptr.in = false; });
+
+  function stepWake(now, dt) {
+    if (dt <= 0) return;
+    var px = wake.x, py = wake.y;
+    // Spring the wake toward the pointer (slightly underdamped).
+    var kS = 170, kD = 17;
+    wake.vx += ((ptr.x - wake.x) * kS - wake.vx * kD) * dt;
+    wake.vy += ((ptr.y - wake.y) * kS - wake.vy * kD) * dt;
+    wake.x += wake.vx * dt; wake.y += wake.vy * dt;
+    // Smoothed velocity in px per ~1/12 s, capped so a flick cannot fling
+    // splats off the canvas.
+    var cap = 90 * dpr, ax = (wake.x - px) / dt / 12, ay = (wake.y - py) / dt / 12;
+    var m = Math.hypot(ax, ay); if (m > cap) { ax *= cap / m; ay *= cap / m; }
+    var kv = 1 - Math.pow(0.002, dt);
+    wake.svx += (ax - wake.svx) * kv; wake.svy += (ay - wake.svy) * kv;
+    // Strength: full while moving, settling to a gentle hold at rest, zero
+    // once the pointer leaves; sprung so it rebounds as the splats re-form.
+    var idle = (now - ptr.moved) / 1000;
+    var target = !ptr.in || reduceMotion ? 0 : 0.22 + 0.78 * Math.exp(-idle * 1.4);
+    wake.pushV += ((target - wake.push) * 60 - wake.pushV * 9) * dt;
+    wake.push = Math.max(0, wake.push + wake.pushV * dt);
+  }
 
   canvas.addEventListener('pointerdown', function (e) {
     if (e.pointerType === 'touch') return;
@@ -1058,6 +1126,11 @@
     gl.uniform2f(U.shift, cam.shiftX, cam.shiftY);
     gl.uniform1f(U.reveal, reduceMotion ? 1 : Math.min(1, (now - revealStart) / REVEAL_MS));
     gl.uniform1i(U.mode, mode);
+    stepWake(now, dt);
+    gl.uniform3f(U.mouse, wake.x, wake.y, wake.push);
+    gl.uniform2f(U.mouseVel, wake.svx, wake.svy);
+    gl.uniform1f(U.radius, Math.min(W, H) * 0.06 + 22 * dpr);
+    gl.uniform1f(U.time, now / 1000);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
     gl.bindVertexArray(null);
 
