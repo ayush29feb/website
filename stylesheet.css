@@ -1444,6 +1444,20 @@ h1 {
   outline-offset: 4px;
 }
 
+/* Phones and tablets get a plate instead: same arcade box, nothing to press */
+.play-cta.play-off {
+  margin: 0;
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.7);
+  box-shadow: none;
+  cursor: default;
+  text-align: center;
+}
+.play-cta.play-off:hover, .play-cta.play-off:active { transform: translate(-50%, -50%); box-shadow: none; }
+.play-cta[hidden] { display: none; }
+.play-pick button:disabled { opacity: 0.45; cursor: not-allowed; }
+.play-pick button:disabled:hover { background: none; }
+
 @keyframes cta-blink {
   50% { opacity: 0; }
 }

@@ -1159,10 +1159,24 @@
       b.addEventListener('click', function () { load(b); });
     });
 
+    // The models need a laptop or desktop GPU. On phones and tablets (a touch
+    // screen as the main pointer, or a mobile browser) nothing can be loaded:
+    // the start button becomes a plate saying so and the picks are disabled.
+    var handheld = /iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+      window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+    if (handheld) {
+      var off = playFrame.querySelector('[data-play-off]');
+      var startBtn = playFrame.querySelector('[data-play-start]');
+      if (off) off.hidden = false;
+      if (startBtn) startBtn.hidden = true;
+      picks.forEach(function (b) { b.disabled = true; });
+    }
+
     // The frame starts on whichever game is pre-selected, but waits for a click:
     // nobody should be handed a model download for scrolling past.
     var starter = playFrame.querySelector('[data-play-start]');
-    if (starter) {
+    if (starter && !handheld) {
       starter.addEventListener('click', function () {
         var chosen = picks.filter(function (b) { return b.getAttribute('aria-pressed') === 'true'; })[0] || picks[0];
         load(chosen);

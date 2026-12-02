@@ -206,6 +206,11 @@ GL background.
     screen), so the game opens in a full-screen sheet over the page (`.play-sheet`). Back, Esc or ×
     close it, and closing unloads the model.
   - START GAME (`.play-cta`) is an arcade-style button.
+  - The models don't run on phones or tablets, so there nothing loads: `handheld` in
+    `js/site.js` (a mobile user agent, an iPad reporting as a Mac, or a touch screen as the main
+    pointer) swaps START GAME for a dashed plate, "Laptop only" (`[data-play-off]`), and
+    disables the picks. Touchscreen laptops still play. The full-screen sheet now only serves
+    narrow desktop windows.
 - Layout is a 12-column grid used asymmetrically (section label in columns 1–3, content from 4).
   Avoid uniform card grids; mix spans.
 

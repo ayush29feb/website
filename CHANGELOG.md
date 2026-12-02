@@ -5,6 +5,8 @@
 - Tap the hero figure and it bursts apart and comes back in a GTA-style rendering; tap again to go
   back. The two styles crossfade through the burst. The camera drifts a little further, so the
   figure turns enough to read as 3D. A small curly arrow by the face invites the first tap.
+- tiny-world-model no longer offers to load on phones and tablets, where the models don't run:
+  START GAME becomes a "Laptop only" plate.
 - Link previews show a new card instead of an old paper thumbnail: name and portrait, the
   Hyperscape room dissolving into splats, a video model sample, tiny-world-model, and a kiter.
 - A quiet aside under the bio: when not training neural networks, out kiteboarding, chasing wind
