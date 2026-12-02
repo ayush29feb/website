@@ -7,6 +7,8 @@
 - The menu opens with About (`00`), which goes back to the top. Keys `0`–`5` jump.
 - On the web the figure sits beside the name again; only phones stack the hero. On phones the copy
   overlaps the figure a little, with a scrim and a soft halo for contrast.
+- tiny-world-model: four games now. The new Dungeon model (116 MB) has its own button, and the
+  run-and-gun loads the new, smaller model: 31 MB instead of 116.
 - New background: a downwinder, seen from above.
   - The page is a channel winding through faint marshland.
   - A kiteboarder starts at the very top and carves S-turns down it as you scroll, always on

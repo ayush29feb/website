@@ -724,7 +724,8 @@
 
   // Each demo page lays out the same way, but its game card's height depends on
   // the game (the dino's canvas is 128x48, the others 96x64). Measured card
-  // heights: dino 266@568 / 373@853, the others 437@588 / 446@853 — hence the
+  // heights: dino 266@568 / 373@853, the others (explorer, run & gun, dungeon)
+  // 437@588 / 446@853 — hence the
   // per-game slope and intercept carried on each button.
   var playFrame = document.getElementById('play-frame');
   var picks = [].slice.call(document.querySelectorAll('.play-pick button'));
@@ -745,7 +746,7 @@
 
     var load = function (btn) {
       // Too narrow to crop reliably (the demo's own header wraps), and nobody
-      // wants 113MB on a phone: send them to the game instead.
+      // wants a model download on a phone: send them to the game instead.
       if (window.__noEmbed || window.innerWidth < 620) {
         window.open(btn.dataset.src, '_blank', 'noopener');
         return;
@@ -768,7 +769,7 @@
     });
 
     // The frame starts on whichever game is pre-selected, but waits for a click:
-    // nobody should be handed 116MB for scrolling past.
+    // nobody should be handed a model download for scrolling past.
     var starter = playFrame.querySelector('[data-play-start]');
     if (starter) {
       starter.addEventListener('click', function () {
