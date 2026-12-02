@@ -11,7 +11,10 @@
 
    The default scene is a real capture of Ayush (data/ayush.splat, converted
    from a 3DGS .ply by tools/ply_to_splat.py), streamed in so it resolves as it
-   downloads. Fallbacks, also reachable by ?scene=: a portrait built from a
+   downloads. A second capture, a GTA-style render of the same figure
+   (data/ayush-gta.splat), loads quietly afterwards; a tap or click then
+   explodes the figure and it reassembles in the other style. Fallbacks, also
+   reachable by ?scene=: a portrait built from a
    photo (photo) and a procedural floating island (island). A standard .splat
    file can be dropped on the canvas, or passed as ?splat=<url>.
    ========================================================================== */
@@ -527,7 +530,9 @@
     'uniform int uMode;',
     'uniform vec3 uMouse;',             // press point, px from canvas centre; z = depth
     'uniform vec4 uRipple;',
-    'uniform vec4 uTap;',               // tap point (px), age (s), on/off            // ripple origin (px), age (s), strength
+    'uniform vec4 uTap;',               // tap point (px), age (s), on/off
+    'uniform float uSwap;',             // 1 while a tap swaps styles: everything goes
+    'uniform float uOpacity;',          // the crossfade between styles
     'uniform float uRadius;',           // reach of the press, px
     'uniform float uTime;',
     'out vec4 vColor;',
@@ -594,14 +599,17 @@
     '      vec2 sf = (2.0 * uFocal * cf.xy / -cf.z / uViewport + uShift) * 0.5 * uViewport;',
     '      vec2 to = sf - uTap.xy;',
     '      float w = exp(-dot(to, to) / (uRadius * uRadius * 6.0));',
+    // a style swap throws every gaussian (hardest under the tap) and holds
+    // them all out a moment
+    '      w = max(w, 0.62 * uSwap);',
     '      if (w > 0.01) {',
     '        float ns = 0.5 + 0.3 * sin(F.x * 9.0 + F.y * 7.0 + 1.7) * sin(F.y * 11.0 - F.z * 5.0)',
     '                 + 0.2 * sin(F.x * 23.0 - F.y * 19.0 + F.z * 13.0);',
     '        float amt = w * (0.15 + 0.7 * h * h) * (0.45 + 1.1 * ns);',
     '        float tt = uTap.z;',
-    '        float o = clamp((tt - 0.03 * h) / (0.2 + 0.08 * h2), 0.0, 1.0);',
+    '        float o = clamp((tt - 0.03 * h) / (0.2 + 0.1 * uSwap + 0.08 * h2), 0.0, 1.0);',
     '        float outK = 1.0 - pow(1.0 - o, 3.0);',
-    '        float u = clamp((tt - 0.2 - 0.12 * h2) / (0.6 + 0.2 * h), 0.0, 1.0);',
+    '        float u = clamp((tt - 0.2 - 0.36 * uSwap - 0.12 * h2) / (0.6 + 0.15 * uSwap + 0.2 * h), 0.0, 1.0);',
     '        float backK = u * u * (3.0 - 2.0 * u);',
     '        float K = outK * (1.0 - backK);',
     '        vec2 sd = length(to) > 0.5 ? normalize(to) : vec2(cos(h * 6.283), sin(h * 6.283));',
@@ -671,6 +679,7 @@
     '  vec3 rgb = mix(d3.rgb, uAsh, 0.7 * (1.0 - settle));',
     '  float alpha = mix(min(1.0, d0.w * 1.5), d0.w, settle) * smoothstep(0.0, 0.12, p);',
     '  alpha *= 1.0 - buzz * 0.35 * (0.5 + 0.5 * sin(uTime * 37.0 + h3 * 91.0));',
+    '  alpha *= uOpacity;',
     '  vColor = vec4(rgb, alpha * (1.0 - 0.15 * f));',
     '  vCorner = aCorner;',
     '}'
@@ -771,6 +780,8 @@
     mouse: gl.getUniformLocation(prog, 'uMouse'),
     ripple: gl.getUniformLocation(prog, 'uRipple'),
     tap: gl.getUniformLocation(prog, 'uTap'),
+    swap: gl.getUniformLocation(prog, 'uSwap'),
+    opacity: gl.getUniformLocation(prog, 'uOpacity'),
     radius: gl.getUniformLocation(prog, 'uRadius'),
     time: gl.getUniformLocation(prog, 'uTime')
   };
@@ -785,20 +796,6 @@
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-  var idxBuf = gl.createBuffer();
-  var tex = gl.createTexture();
-
-  var vao = gl.createVertexArray();
-  gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-  gl.enableVertexAttribArray(0);
-  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  gl.bindBuffer(gl.ARRAY_BUFFER, idxBuf);
-  gl.enableVertexAttribArray(1);
-  gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 0, 0);
-  gl.vertexAttribDivisor(1, 1);
-  gl.bindVertexArray(null);
-
   var bgVao = gl.createVertexArray();
   gl.bindVertexArray(bgVao);
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -807,10 +804,9 @@
   gl.bindVertexArray(null);
 
   var scene = null;
-  var order = null;
   var counts = new Uint32Array(65536);
   var starts = new Uint32Array(65536);
-  var depths = new Int32Array(0);
+  var sortEpoch = 0;                  // bumped to make every scene re-sort
   var mode = 0;
   var revealStart = 0;
   var themeTarget = document.documentElement.getAttribute('data-theme') === 'dark' ? 1 : 0;
@@ -818,53 +814,75 @@
 
   window.addEventListener('themechange', function (e) {
     themeTarget = e.detail === 'dark' ? 1 : 0;
-    lastSortKey = null;
+    sortEpoch++;
   });
 
-  function uploadScene(s) {
-    scene = s;
-    var cap = s.cap || s.count;        // a streaming scene reserves its full size
-    order = new Uint32Array(cap);
-    depths = new Int32Array(cap);
-    for (var i = 0; i < cap; i++) order[i] = i;
+  // Each scene keeps its own texture, sort order and vertex array, so two
+  // can be drawn in one frame (the crossfade between styles). A streaming
+  // scene reserves its full size.
+  function prepareScene(s) {
+    var cap = s.cap || s.count;
+    s.order = new Uint32Array(cap);
+    for (var i = 0; i < cap; i++) s.order[i] = i;
+    s.depths = new Int32Array(cap);
+    s.sortKey = null;
+    s.idx = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, s.idx);
+    gl.bufferData(gl.ARRAY_BUFFER, s.order, gl.DYNAMIC_DRAW);
+    s.vao = gl.createVertexArray();
+    gl.bindVertexArray(s.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, s.idx);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribIPointer(1, 1, gl.UNSIGNED_INT, 0, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindVertexArray(null);
 
-    gl.bindTexture(gl.TEXTURE_2D, tex);
+    s.tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, s.tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, s.width, s.height, 0, gl.RGBA, gl.FLOAT, s.data);
+  }
 
-    gl.bindBuffer(gl.ARRAY_BUFFER, idxBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, order, gl.DYNAMIC_DRAW);
-
-    revealStart = performance.now();
+  // Draw this scene from now on.
+  function useScene(s) {
+    scene = s;
+    s.sortKey = null;
     if (hudCount) hudCount.textContent = formatCount(s.count);
-    lastSortKey = null;
+  }
+
+  function uploadScene(s) {
+    prepareScene(s);
+    useScene(s);
+    revealStart = performance.now();
   }
 
   // More of a streaming scene has arrived: upload just the new texture rows.
-  function growScene(count) {
-    var r0 = Math.floor(scene.count / PER_ROW), r1 = Math.ceil(count / PER_ROW);
-    scene.count = count;
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, r0, scene.width, r1 - r0, gl.RGBA, gl.FLOAT,
-      scene.data, r0 * scene.width * 4);
-    if (hudCount) hudCount.textContent = formatCount(count);
-    lastSortKey = null;
+  function growScene(s, count) {
+    var r0 = Math.floor(s.count / PER_ROW), r1 = Math.ceil(count / PER_ROW);
+    s.count = count;
+    gl.bindTexture(gl.TEXTURE_2D, s.tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, r0, s.width, r1 - r0, gl.RGBA, gl.FLOAT,
+      s.data, r0 * s.width * 4);
+    s.sortKey = null;
+    if (s === scene && hudCount) hudCount.textContent = formatCount(count);
   }
 
   // counting sort over quantized view depth, farthest first
-  var lastSortKey = null;
-  function sortByDepth(view) {
-    var n = scene.count, pos = scene.pos;
+  function sortByDepth(s, view) {
+    var n = s.count, pos = s.pos, depths = s.depths, order = s.order;
     var v2 = view[2], v6 = view[6], v10 = view[10], v14 = view[14];
     // Quantised so a slow sway re-sorts a few times a second, not every
     // frame: at 600k gaussians the sort is the frame's main CPU cost, and an
     // order a fraction of a degree stale is invisible.
-    var key = (v2 * 200 | 0) + ',' + (v6 * 200 | 0) + ',' + (v10 * 200 | 0) + ',' + (v14 * 50 | 0);
-    if (key === lastSortKey) return false;
-    lastSortKey = key;
+    var key = (v2 * 200 | 0) + ',' + (v6 * 200 | 0) + ',' + (v10 * 200 | 0) + ',' + (v14 * 50 | 0) + ',' + sortEpoch;
+    if (key === s.sortKey) return false;
+    s.sortKey = key;
 
     var min = Infinity, max = -Infinity, i;
     for (i = 0; i < n; i++) {
@@ -883,8 +901,8 @@
     for (i = 0; i < 65536; i++) { starts[i] = acc; acc += counts[i]; }
     for (i = 0; i < n; i++) order[starts[depths[i]]++] = i;
 
-    gl.bindBuffer(gl.ARRAY_BUFFER, idxBuf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, order);
+    gl.bindBuffer(gl.ARRAY_BUFFER, s.idx);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, order, 0, n);
     return true;
   }
 
@@ -969,7 +987,7 @@
   // Touch: a tap (short, nearly still) blows the splats around it away and
   // brings them back like the reveal. Scrolls and drags do nothing, so the
   // page still scrolls freely over the hero.
-  var tap = { x: 0, y: 0, t: -1e9 }, touch0 = null;
+  var tap = { x: 0, y: 0, t: -1e9, swap: 0, from: null }, touch0 = null;
   window.addEventListener('touchstart', function (e) {
     var t = e.touches[0];
     touch0 = e.touches.length === 1 && !offCloud(e) ? { x: t.clientX, y: t.clientY, t: performance.now() } : null;
@@ -983,10 +1001,19 @@
     if (moved > 12 || !quick) return;
     blast(toCanvas(t.clientX, t.clientY));
   }, { passive: true });
+  // A tap is a style toggle once the other capture is in: both styles are
+  // thrown together, one fading out as the other fades in, and the cloud comes
+  // back together in the other style. Before that, it is a local burst (and
+  // starts loading the other style). Under reduced motion it is a plain fade.
   function blast(p) {
     if (!p.inside) return;
     var age = (performance.now() - tap.t) / 1000;
-    if (age < 1.2) return;                     // let the last one come back first
+    if (age < (tap.swap ? 1.7 : 1.2)) return;  // let the last one come back first
+    var next = otherStyle();
+    loadStyles();
+    if (next) { tap.from = scene; useScene(next); }
+    else if (reduceMotion) return;
+    tap.swap = next ? 1 : 0;
     tap.x = p.x; tap.y = p.y; tap.t = performance.now();
   }
   window.addEventListener('touchcancel', function () { touch0 = null; }, { passive: true });
@@ -1154,7 +1181,7 @@
     capture: {
       center: [0.095, -0.012],
       halfW: [0.8, 0.86, 0.95], near: [2.5, 3.0, 2.3], x: [0.095, -0.55, -0.64], lift: [0.0, 0.0, 0.04],
-      sway: [0.11, 0.035, 0.035], azLimit: 0.2, el: [-0.06, 0.14]
+      sway: [0.17, 0.035, 0.055], azLimit: 0.26, el: [-0.08, 0.16]
     }
   };
   var figure = 'photo';
@@ -1190,7 +1217,7 @@
     if (w !== W || h !== H) {
       W = canvas.width = w; H = canvas.height = h;
       framing();
-      lastSortKey = null;
+      sortEpoch++;
     }
   }
   window.addEventListener('resize', function () { resize(); framing(); });
@@ -1205,6 +1232,18 @@
 
   var frames = 0, fpsClock = performance.now();
   var prev = performance.now();
+
+  function smoothstep(a, b, x) {
+    var t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  }
+  function drawScene(s, opacity) {
+    if (opacity <= 0.002 || !s.count) return;
+    gl.bindVertexArray(s.vao);
+    gl.bindTexture(gl.TEXTURE_2D, s.tex);
+    gl.uniform1f(U.opacity, opacity);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, s.count);
+  }
 
   function frame(now) {
     requestAnimationFrame(frame);
@@ -1221,7 +1260,7 @@
         // gentle push in and out (dolly, below). Kept inside FRAMES limits,
         // since the capture is shallow and shears if seen far off-axis.
         var sw = FRAMES[figure].sway;
-        cam.tAz = (Math.sin(now * 0.00041) * 0.75 + Math.sin(now * 0.000167 + 1.3) * 0.35) * sw[0];
+        cam.tAz = (Math.sin(now * 0.00047) * 0.75 + Math.sin(now * 0.000183 + 1.3) * 0.35) * sw[0];
         cam.tEl = sw[1] + (Math.sin(now * 0.00029 + 0.7) * 0.7 + Math.sin(now * 0.00011) * 0.3) * sw[2];
       } else {
         cam.tAz += dt * 0.085;
@@ -1232,7 +1271,7 @@
     cam.el += (cam.tEl - cam.el) * k;
     cam.dist += (cam.tDist - cam.dist) * k;
 
-    var dollyT = autoRotate && portraitMode && !reduceMotion ? 1 + 0.035 * Math.sin(now * 0.00023 + 2.1) : 1;
+    var dollyT = autoRotate && portraitMode && !reduceMotion ? 1 + 0.05 * Math.sin(now * 0.00023 + 2.1) : 1;
     cam.dolly = (cam.dolly || 1) + (dollyT - (cam.dolly || 1)) * k;
     var dd = cam.dist * cam.dolly;
     var ce = Math.cos(cam.el), se = Math.sin(cam.el);
@@ -1242,7 +1281,12 @@
       Math.cos(cam.az) * ce * dd,
       cam.targetX, cam.targetY, 0);
 
-    sortByDepth(view);
+    // a style toggle draws the outgoing style too, until the burst is over
+    var tAge = (now - tap.t) / 1000;
+    if (tap.from && tAge > 1.8) tap.from = null;
+    if (tap.swap && tAge > 1.8) tap.swap = 0;
+    if (tap.from) sortByDepth(tap.from, view);
+    sortByDepth(scene, view);
 
     var fy = 0.5 * H / Math.tan(FOV * 0.5);
     var fx = fy;
@@ -1263,9 +1307,7 @@
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
     gl.useProgram(prog);
-    gl.bindVertexArray(vao);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.uniform1i(U.data, 0);
     gl.uniformMatrix4fv(U.view, false, view);
     gl.uniform2f(U.focal, fx, fy);
@@ -1279,11 +1321,15 @@
     var rAge = (now - press.rt) / 1000;
     gl.uniform3f(U.mouse, press.x, press.y, press.depth);
     gl.uniform4f(U.ripple, press.rx, press.ry, rAge, reduceMotion || rAge > 1.6 ? 0 : Math.exp(-rAge * 2.2));
-    var tAge = (now - tap.t) / 1000;
-    gl.uniform4f(U.tap, tap.x, tap.y, tAge, reduceMotion || tAge > 1.3 ? 0 : 1);
+    gl.uniform4f(U.tap, tap.x, tap.y, tAge, reduceMotion || tAge > (tap.swap ? 1.8 : 1.3) ? 0 : 1);
+    gl.uniform1f(U.swap, tap.swap);
     gl.uniform1f(U.radius, Math.min(W, H) * 0.1 + 30 * dpr);
     gl.uniform1f(U.time, now / 1000);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, scene.count);
+    // the crossfade runs across the whole burst: the old style thins out as
+    // it flies apart and the new one fills in as it lands
+    var fadeIn = tap.from ? smoothstep(0.08, reduceMotion ? 0.6 : 1.05, tAge) : 1;
+    if (tap.from) drawScene(tap.from, 1 - fadeIn);
+    drawScene(scene, fadeIn);
     gl.bindVertexArray(null);
 
     frames++;
@@ -1340,13 +1386,30 @@
     img.src = 'images/ayush.png';
   }
 
-  // The featured capture (tools/ply_to_splat.py), already in portrait world
-  // units. Records are ordered most-important first, so it is uploaded as it
-  // streams in and the figure resolves while the rest downloads.
-  var CAPTURE = 'data/ayush.splat';
+  // The featured captures (tools/ply_to_splat.py), already in portrait world
+  // units: the real one, and the same figure in a GTA style. Records are
+  // ordered most-important first, so a capture is uploaded as it streams in
+  // and the figure resolves while the rest downloads. ?style=gta starts with
+  // the second.
+  var CAPTURES = ['data/ayush.splat', 'data/ayush-gta.splat'];
+  var styles = [null, null], styleLoading = [false, false];
+  var first = params.get('style') === 'gta' ? 1 : 0;
 
-  function startCapture() {
-    fetch(CAPTURE).then(function (res) {
+  // The loaded style that is not on screen, if any.
+  function otherStyle() {
+    if (!portraitMode || figure !== 'capture') return null;
+    for (var i = 0; i < styles.length; i++) {
+      if (styles[i] && styles[i] !== scene && styles[i].count > 0) return styles[i];
+    }
+    return null;
+  }
+
+  // Stream one capture. onFirst(s) runs once a twentieth is in (the largest
+  // gaussians come first, so that already reads as the figure); later chunks
+  // are uploaded every 120 ms.
+  function streamCapture(url, onFirst, onDone, onFail) {
+    var begun = false;
+    fetch(url).then(function (res) {
       if (!res.ok || !res.body) throw new Error('capture ' + res.status);
       var size = +res.headers.get('content-length') || 0;
       var total = Math.min(MAX_LOADED, size ? Math.floor(size / 32) : MAX_LOADED);
@@ -1360,7 +1423,6 @@
         count: 0, cap: total, pos: B.pos
       };
       var reader = res.body.getReader();
-      if (hudCount) hudCount.textContent = '…';
 
       function flush() {
         var rows = Math.min(total, Math.floor(got / 32));
@@ -1368,8 +1430,8 @@
         var f32 = new Float32Array(buf.buffer, 0, rows * 8);
         for (var i = parsed; i < rows; i++) pushRecord(B, f32, buf, i, 0, 0, 0, 1);
         B.packInto(s.data, parsed, rows);
-        if (!started) { s.count = rows; start(s, true, 'capture'); }
-        else growScene(rows);
+        if (!begun) { begun = true; s.count = rows; onFirst(s); }
+        else growScene(s, rows);
         parsed = rows;
         last = performance.now();
       }
@@ -1386,7 +1448,7 @@
 
       function pump() {
         return reader.read().then(function (r) {
-          if (r.done) { flush(); return; }
+          if (r.done) { flush(); if (onDone) onDone(s); return; }
           var chunk = r.value;
           if (got + chunk.length > buf.length) {        // no content-length
             var bigger = new Uint8Array(Math.max(buf.length * 2, got + chunk.length));
@@ -1395,9 +1457,7 @@
           }
           buf.set(chunk, got);
           got += chunk.length;
-          // first upload once a twentieth is in (the largest gaussians come
-          // first, so that already reads as the figure), then every 120 ms
-          var due = started ? performance.now() - last > 120 : got >= total * 32 * 0.05;
+          var due = begun ? performance.now() - last > 120 : got >= total * 32 * 0.05;
           if (!due) return pump();
           flush();
           return nextFrame().then(pump);
@@ -1405,6 +1465,34 @@
       }
       return pump();
     }).catch(function () {
+      if (!begun && onFail) onFail();
+    });
+  }
+
+  // The style not on screen loads quietly once the first is in, unless the
+  // visitor asked to save data; a tap also starts it.
+  function loadStyles() {
+    styles.forEach(function (st, i) {
+      if (st || styleLoading[i]) return;
+      styleLoading[i] = true;
+      streamCapture(CAPTURES[i], function (s) {
+        prepareScene(s);
+        styles[i] = s;
+      }, null, function () { styleLoading[i] = false; });
+    });
+  }
+
+  function startCapture() {
+    if (hudCount) hudCount.textContent = '…';
+    styleLoading[first] = true;
+    streamCapture(CAPTURES[first], function (s) {
+      styles[first] = s;
+      start(s, true, 'capture');
+    }, function () {
+      var c = navigator.connection;
+      if (c && (c.saveData || /2g/.test(c.effectiveType || ''))) return;
+      setTimeout(loadStyles, 1200);
+    }, function () {
       if (!started) startPortrait();
     });
   }

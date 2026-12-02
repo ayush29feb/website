@@ -67,8 +67,17 @@ Scene sources:
   (`startCapture()`): records are stored most-important first, so the first 5% already reads as the
   figure, and later chunks are appended with `growScene()`, which uploads only the new texture rows.
   It is a frontal capture with little depth (about a sixth of its height), so off-axis it shears
-  like a cutout: it drifts only ±0.11 rad (two incommensurate orbits, a bob and a ±3.5% dolly) and drags to ±0.2 rad (`FRAMES.capture`), versus ±0.4 and
-  ±0.7 for the photo relief.
+  like a cutout: it drifts about ±0.19 rad (two incommensurate orbits, a bob and a ±5% dolly) and
+  drags to ±0.26 rad (`FRAMES.capture`), versus ±0.4 and ±0.7 for the photo relief. That is about
+  as far as it goes before the face reads as flat.
+- **GTA style** — `data/ayush-gta.splat`, a stylised capture of the same pose. A tap on the figure
+  toggles between the two (`CAPTURES`, `styles`). The second style streams in quietly 1.2 s after
+  the first finishes (not under Save-Data or 2g); until then a tap is just the local burst.
+  `?style=gta` starts on it. The toggle is a crossfade: both scenes are thrown by the same burst
+  (`uSwap` throws everything and holds it out a moment), the outgoing one fading out and the new
+  one fading in across it (`uOpacity`, two draws). Each scene owns its texture, sort order and
+  vertex array (`prepareScene()`), so both can be sorted and drawn in one frame. Under reduced
+  motion it is a plain fade.
 
 In `portraitMode` the camera always aims at, and orbits, the figure's own centre; the figure is
 placed on the page by a screen-space shift (`uShift`) computed in `framing()`. Do not move it by
@@ -85,7 +94,9 @@ obliquely.
 
 To replace the capture: `python3 tools/ply_to_splat.py new.ply data/ayush.splat`. The script
 assumes y up and the figure facing +z (the camera looking down −z), scales it to 1.6 world units
-tall, and centres it where the photo portrait sat. Keep the `.ply` out of the repo (`*.ply` is
+tall, and centres it where the photo portrait sat. For another style of the same figure, add
+`--align data/ayush.splat`: it fits scale and offset on the head and neck silhouette, seen from the
+front, so the two line up through the toggle (a stylised body may be wider). Keep the `.ply` out of the repo (`*.ply` is
 gitignored); only the converted `.splat` ships. The depth sort is re-run only when the view moves a
 few tenths of a degree, since at 600k gaussians it is the frame's main CPU cost.
 

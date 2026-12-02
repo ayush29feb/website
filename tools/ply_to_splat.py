@@ -9,6 +9,10 @@ framing() in js/splats.js works unchanged. The output is the standard
 32-byte .splat record (position f32x3, scale f32x3, rgba u8x4, rotation
 u8x4 as w,x,y,z), already in world units.
 
+--align REF.splat fits a second capture of the same person (a restyled one,
+say) onto REF: a scale and offset that best overlap the two head-and-neck
+silhouettes seen from the front, so the hero can swap between them in place.
+
 --voxel merges every gaussian inside a voxel of that size into one,
 moment-matched (mean, covariance, colour, coverage). A trained capture has
 far more gaussians than the hero has pixels; merging at about two screen
@@ -80,6 +84,39 @@ def mat_to_quat(R):
     return q / np.linalg.norm(q, axis=1, keepdims=True)
 
 
+def fit_to(pos, ref_path, center):
+    """Scale and offset (about center) laying pos's head over the reference's."""
+    ref = np.fromfile(ref_path, dtype=[('p', '<f4', 3), ('s', '<f4', 3), ('c', 'u1', 4), ('r', 'u1', 4)])
+    rng = np.random.default_rng(0)
+    A = ref['p'][rng.choice(len(ref), min(80000, len(ref)), replace=False), :2].astype(np.float64)
+    G = pos[rng.choice(len(pos), min(80000, len(pos)), replace=False), :2]
+    N, ext = 120, 1.1
+    yc = -ext + (np.arange(N) + 0.5) * 2 * ext / N
+    lo, hi = np.percentile(A[:, 1] - center[1], [0.5, 99.5])
+    top = yc > hi - (hi - lo) * 0.3               # the head and neck: the top 30%
+
+    def img(P, s=1.0, dx=0.0, dy=0.0):
+        x = (P[:, 0] - center[0]) * s + dx
+        y = (P[:, 1] - center[1]) * s + dy
+        H, _, _ = np.histogram2d(y, x, bins=N, range=[[-ext, ext], [-ext, ext]])
+        return (H > 1)[top]
+
+    ref_img = img(A)
+
+    def score(s, dx, dy):
+        g = img(G, s, dx, dy)
+        return (ref_img & g).sum() / max(1, (ref_img | g).sum())
+
+    grid = [(s, dx, dy) for s in np.linspace(0.6, 1.4, 17)
+            for dx in np.linspace(-0.15, 0.15, 7) for dy in np.linspace(-0.4, 0.4, 17)]
+    best = max((score(*g), *g) for g in grid)
+    for st in (0.025, 0.012, 0.006):
+        _, s0, dx0, dy0 = best
+        d = np.linspace(-2, 2, 5) * st
+        best = max((score(s0 + a, dx0 + b, dy0 + c), s0 + a, dx0 + b, dy0 + c) for a in d for b in d for c in d)
+    return best
+
+
 def merge(pos, cov, rgb, alpha, voxel):
     key = np.floor((pos - pos.min(0)) / voxel).astype(np.int64)
     dims = key.max(0) + 1
@@ -117,6 +154,7 @@ def main():
     ap.add_argument('--height', type=float, default=1.6, help='world height of the figure')
     ap.add_argument('--center', type=float, nargs=2, default=[0.095, -0.012], help='x y of the figure centre')
     ap.add_argument('--min-alpha', type=float, default=0.02)
+    ap.add_argument('--align', help='a .splat of the same person to fit this one onto')
     args = ap.parse_args()
 
     v = read_ply(args.src)
@@ -135,6 +173,13 @@ def main():
     centre = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, np.median(pos[:, 2])])
     pos = (pos - centre) * k + np.array([args.center[0], args.center[1], 0])
     scale = scale * k
+
+    if args.align:
+        iou, s, dx, dy = fit_to(pos, args.align, args.center)
+        c = np.array([args.center[0], args.center[1], 0])
+        pos = (pos - c) * s + c + np.array([dx, dy, 0])
+        scale = scale * s
+        print(f'aligned to {args.align}: scale {s:.3f}, offset {dx:.3f} {dy:.3f} (head overlap {iou:.2f})')
 
     R = quat_to_mat(quat)
     cov = np.einsum('nij,nj,nkj->nik', R, scale ** 2, R)

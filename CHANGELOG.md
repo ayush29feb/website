@@ -2,6 +2,9 @@
 
 ## 2026-12-02 - Kiteboarding, and one menu
 
+- Tap the hero figure and it bursts apart and comes back in a GTA-style rendering; tap again to go
+  back. The two styles crossfade through the burst. The camera drifts a little further, so the
+  figure turns enough to read as 3D.
 - Link previews show a new card instead of an old paper thumbnail: name and portrait, the
   Hyperscape room dissolving into splats, a video model sample, tiny-world-model, and a kiter.
 - A quiet aside under the bio: when not training neural networks, out kiteboarding, chasing wind
