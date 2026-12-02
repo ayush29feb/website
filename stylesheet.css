@@ -228,8 +228,37 @@ a { color: inherit; text-decoration: none; }
   .theme-btn { width: 32px; height: 32px; margin-left: 2px; }
 }
 
+.socials {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.socials a {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--ink-mute);
+  transition: color 0.2s ease;
+}
+
+.socials a:hover { color: var(--accent); }
+.socials svg { width: 15px; height: 15px; }
+
+@media (max-width: 720px) {
+  .socials { margin-left: 2px; padding-left: 4px; border-left: 0; gap: 0; }
+  .socials a { width: 28px; height: 28px; }
+  .socials svg { width: 14px; height: 14px; }
+}
+
 @media (max-width: 440px) {
-  .nav-in nav a[href='#hyperscape'] { display: none; }
+  .nav-in nav a[href='#hyperscape'],
+  .nav-in nav a[href='#about'] { display: none; }
 }
 
 /* ---------------------------------------------------------------- hero -- */
@@ -1103,6 +1132,17 @@ button.play-cta:hover { background: rgba(10, 10, 10, 0.9); }
 }
 
 .gallery-all:hover { color: var(--accent); }
+
+.scholar-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  transition: gap 0.25s ease;
+}
+
+.scholar-link svg { width: 16px; height: 16px; }
+.scholar-link:hover { gap: 12px; }
 
 .gallery-all .more-go {
   display: inline-flex;

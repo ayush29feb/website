@@ -45,6 +45,10 @@
   "Apps I built to make my personal agents more effective."
 - Publications get the same treatment: no hanging panel or shadow over the next paper; authors are
   always shown and the links fade in on hover.
+- The Google Scholar link moves from the end of the grid to under the Publications heading; the last
+  row of papers becomes 6 + 6.
+- Twitter/X, Instagram and LinkedIn icons in the top bar (and as text in the footer). On phones the
+  bar drops About to make room.
 
 ## 2026-11-30 - Copy audit
 
