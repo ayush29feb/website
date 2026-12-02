@@ -222,10 +222,11 @@ Copy is deliberately short. Prefer one clear sentence to a paragraph.
 
 **One screen a section.** From 1000px wide, every section fits one laptop screen (the block at the
 end of `stylesheet.css`; check 1280×800, 1440×900 and 1512×982 after changing a section). There:
-Hyperscape stacks the note, coverage and both hands-on embeds beside the film; video models puts
-the text (columns 1–5) beside AVM's 4×2 clip sheet (6–12); and the gallery is three by three, each
-paper a 4:3 thumbnail beside its words, with the Project/Paper links fading in over the thumbnail's
-foot. `--span` and `--lift` only shape the gallery below 1000px. Below that, the stacked layouts
+Hyperscape stacks the note, coverage and both hands-on embeds beside the film, and the film fills
+that column's height (cropped, `object-fit: cover`) so both end level; video models puts the text
+(columns 1–5) beside AVM's 4×2 clip sheet (6–12); and the gallery is three by three, each paper a
+full 16:9 thumbnail with its words below, the Project/Paper links fading in over the thumbnail's
+foot. Publications is the one section that still runs past a laptop screen, by about a row. `--span` and `--lift` only shape the gallery below 1000px. Below that, the stacked layouts
 stand.
 
 - **Research — the gallery (`.gallery`).** Every paper is visible and readable at once: an irregular
