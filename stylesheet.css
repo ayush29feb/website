@@ -683,10 +683,12 @@ h1 {
 
 .hero-aside a {
   color: var(--ink-soft);
+  /* a quiet, solid, neutral underline: a dotted accent one read as a
+     spell-check squiggle in dark mode */
   text-decoration: underline;
-  text-decoration-style: dotted;
-  text-decoration-color: color-mix(in srgb, var(--accent) 60%, transparent);
-  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--ink-mute) 55%, transparent);
+  text-underline-offset: 4px;
   transition: color 0.2s, text-decoration-color 0.2s;
 }
 
