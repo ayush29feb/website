@@ -12,7 +12,7 @@ The hero renders a real 3D Gaussian splat scene in WebGL2, written for this site
 
 ## File Structure
 
-- `index.html` — the whole page: hero, Hyperscape, Research, Making, About
+- `index.html` — the whole page: hero, Hyperscape, Video models, Tiny World Model, Publications, Agents
 - `stylesheet.css` — design tokens plus all layout; light-first with a dark theme
 - `js/splats.js` — the Gaussian splat renderer (see below)
 - `js/site.js` — theme toggle, section menu, scroll reveals, side rail, lazy video playback
@@ -132,7 +132,7 @@ GL background.
 - The menu (`#menu`, `js/site.js`) is a full-screen index: it blooms out of its button as a
   clip-path circle, titles assemble from scattered letters on the reveal's elastic easing, the
   current section carries an accent dot, and on a pointer device a preview of the section trails
-  the cursor behind the titles (touch rows show a thumbnail instead). `m` opens it, `1`–`6` jump,
+  the cursor behind the titles (touch rows show a thumbnail instead). `m` opens it, `1`–`5` jump,
   arrows move, `esc` closes. Taps on it, and on any control over the hero, never blast the splats
   (`offCloud()` in `js/splats.js`). Adding a section means adding a row there too.
 - Layout is a 12-column grid used asymmetrically (section label in columns 1–3, content from 4).

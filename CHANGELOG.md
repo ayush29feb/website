@@ -15,6 +15,8 @@
   trails the cursor (thumbnails on touch). Keyboard: `m` to open, `1`–`6` to jump, `esc` to close.
 - Socials moved from the nav to sit beside the hero's pills, and into the menu's footer.
 - Taps on the nav, the menu or any button or link over the hero no longer blast the splats.
+- The Hello section is gone: the page ends on Agents. The email stays in the footer and the menu;
+  the reviewer and program-committee list went with it.
 
 ## 2026-12-01 - A real capture in the hero
 

@@ -233,8 +233,7 @@ a { color: inherit; text-decoration: none; }
 }
 
 @media (max-width: 440px) {
-  .nav-in nav a[href='#hyperscape'],
-  .nav-in nav a[href='#about'] { display: none; }
+  .nav-in nav a[href='#hyperscape'] { display: none; }
 }
 
 /* Phones navigate with the menu alone. */
@@ -1536,64 +1535,6 @@ button.play-cta:hover { background: rgba(10, 10, 10, 0.9); }
 }
 
 :root[data-theme='dark'] .gallery .paper-more { box-shadow: none; }
-
-/* --------------------------------------------------------------- about -- */
-
-.about {
-  display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: clamp(28px, 5vw, 56px) 24px;
-  align-items: start;
-}
-
-.about-text { grid-column: 1 / span 12; font-size: 17.5px; }
-
-.about-text p { max-width: 54ch; }
-
-.portrait {
-  grid-column: 1 / span 12;
-  margin: 0;
-  max-width: 220px;
-  border-radius: var(--r);
-  overflow: hidden;
-  border: 1px solid var(--line-soft);
-  box-shadow: var(--shadow);
-  background: var(--panel);
-}
-
-.portrait img { width: 100%; }
-
-@media (min-width: 860px) {
-  .about-text { grid-column: 1 / span 7; }
-  .portrait { grid-column: 9 / span 4; max-width: 300px; margin-left: auto; }
-}
-
-.roles {
-  list-style: none;
-  margin: 26px 0 0;
-  padding: 0;
-  max-width: 54ch;
-}
-
-.roles li {
-  display: grid;
-  grid-template-columns: 68px 1fr;
-  gap: 18px;
-  padding: 11px 0;
-  border-top: 1px solid var(--line-soft);
-  font-size: 15px;
-}
-
-.roles li:last-child { border-bottom: 1px solid var(--line-soft); }
-
-.roles .yr {
-  color: var(--ink-mute);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  white-space: nowrap;
-  padding-top: 4px;
-}
 
 /* -------------------------------------------------------------- footer -- */
 
