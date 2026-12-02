@@ -28,6 +28,8 @@
 - "Playable" in the nav and side rail is now "Tiny World Model" (anchor `#tiny-world-model`).
 - The Research section is now "Publications" (heading, nav and rail), without the subtitle.
 - Hero gains two focus tags under the bio: World Models, Gaussian Splatting; also a keywords meta tag.
+- The hero load-in is now a genie: splats spiral up a funnel from a point at the figure's base and
+  settle into place, bottom first, over 4.6 s, replacing the random fade.
 
 ## 2026-11-30 - Copy audit
 

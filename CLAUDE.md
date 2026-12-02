@@ -79,6 +79,14 @@ few tenths of a degree, since at 600k gaussians it is the frame's main CPU cost.
 
 Render modes (the hero's segmented control): `0` splats, `1` ellipsoid outlines at 1σ, `2` centers.
 
+Two effects live in the vertex shader. The load-in is a genie reveal (`uReveal`, `uAxis`, over
+`REVEAL_MS`): each gaussian rises from a point at the figure's base up a widening, spinning funnel and
+settles into place, bottom first, staggered by its random reveal order (`d1.w`). The cursor wake
+(`uMouse`, `uMouseVel`, `uRadius`) pushes, swirls and drags splats near the pointer in screen space;
+it is a pure function of a sprung cursor position, so the figure re-forms on its own. Both move
+splats away from where the depth sort put them; that is acceptable for a scattering cloud. Both are
+off under `prefers-reduced-motion`.
+
 Framing is computed from the canvas aspect in `framing()`, not from breakpoints — a narrow canvas
 has a narrow horizontal field, so the camera must pull back. Wide viewports also push the subject
 right of centre to clear space for the headline.

@@ -522,6 +522,7 @@
     'uniform vec2 uViewport;',
     'uniform vec2 uShift;',
     'uniform float uReveal;',
+    'uniform vec4 uAxis;',              // vortex base (x, y, z) and figure height
     'uniform int uMode;',
     'uniform vec3 uMouse;',             // cursor, px from canvas centre; z = strength
     'uniform vec2 uMouseVel;',          // cursor velocity, px
@@ -537,9 +538,33 @@
     '  vec4 d1 = texelFetch(uData, p0 + ivec2(1,0), 0);',
     '  vec4 d2 = texelFetch(uData, p0 + ivec2(2,0), 0);',
     '  vec4 d3 = texelFetch(uData, p0 + ivec2(3,0), 0);',
-    '  float grow = smoothstep(0.0, 1.0, clamp((uReveal - d1.w * 0.6) / 0.4, 0.0, 1.0));',
-    '  if (grow <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
-    '  vec3 cam = (uView * vec4(d0.xyz, 1.0)).xyz;',
+    // Genie reveal: each gaussian leaves a point at the base of the figure,
+    // spirals up a funnel that widens with height, and slows and settles into
+    // place as it reaches its own height. d1.w is a per-gaussian random in
+    // [0, 1) that staggers the departures; lower gaussians settle first.
+    '  vec3 q = d0.xyz - uAxis.xyz;',
+    '  float v = clamp(q.y / uAxis.w, 0.0, 1.0);',
+    '  float h = d1.w, h2 = fract(h * 73.13);',
+    '  float t0 = 0.32 * h + 0.12 * v;',
+    '  float p = clamp((uReveal * 1.08 - t0) / (0.52 + 0.12 * v), 0.0, 1.0);',
+    '  if (p <= 0.0) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
+    '  vec3 P = d0.xyz;',
+    '  float settle = 1.0;',
+    '  if (p < 1.0) {',
+    '    float rise = 1.0 - pow(1.0 - smoothstep(0.0, 0.78, p), 2.0);',
+    '    settle = smoothstep(0.42, 1.0, p);',
+    '    float y = q.y * rise;',
+    '    float vh = clamp(y / uAxis.w, 0.0, 1.0);',
+    '    float funnel = (0.025 + 0.38 * vh * vh) * (0.65 + 0.7 * h2);',
+    '    float r0 = length(q.xz);',
+    '    float a0 = atan(q.z, q.x);',
+    '    float spin = (1.0 - p) * (1.0 - p) * (9.0 + 7.0 * (1.0 - vh));',
+    '    float rad = mix(funnel, r0, settle);',
+    '    float ang = a0 + spin;',
+    '    P = uAxis.xyz + vec3(rad * cos(ang), y, rad * sin(ang));',
+    '  }',
+    '  float grow = smoothstep(0.0, 0.18, p) * mix(0.5, 1.0, settle);',
+    '  vec3 cam = (uView * vec4(P, 1.0)).xyz;',
     '  float z = -cam.z;',
     '  if (z < 0.15) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }',
     '  mat3 Sig = mat3(d1.x, d1.y, d1.z,',
@@ -585,7 +610,8 @@
     '  if (uMode == 2) { r1 = min(r1, 2.4); r2 = min(r2, 2.4); }',
     '  vec2 px = e1 * (aCorner.x * r1) + e2 * (aCorner.y * r2);',
     '  gl_Position = vec4(ndc + (px + disp) * 2.0 / uViewport + uShift, 0.0, 1.0);',
-    '  vColor = vec4(d3.rgb * (1.0 + 0.35 * f), d0.w * grow);',
+    '  vec3 rgb = mix(d3.rgb, vec3(1.0, 0.86, 0.68), 0.2 * (1.0 - settle));',
+    '  vColor = vec4(rgb * (1.0 + 0.35 * f), d0.w * smoothstep(0.0, 0.18, p));',
     '  vCorner = aCorner;',
     '}'
   ].join('\n');
@@ -678,6 +704,7 @@
     focal: gl.getUniformLocation(prog, 'uFocal'),
     viewport: gl.getUniformLocation(prog, 'uViewport'),
     reveal: gl.getUniformLocation(prog, 'uReveal'),
+    axis: gl.getUniformLocation(prog, 'uAxis'),
     shift: gl.getUniformLocation(prog, 'uShift'),
     mode: gl.getUniformLocation(prog, 'uMode'),
     mouse: gl.getUniformLocation(prog, 'uMouse'),
@@ -988,7 +1015,7 @@
   /* ---------------------------------------------------------------- loop -- */
 
   var FOV = 0.82;                      // vertical field of view, radians
-  var REVEAL_MS = 3600;                // gaussians fade in over this, in random order
+  var REVEAL_MS = 4600;                // the genie reveal (vortex to figure) runs this long
   var dpr = Math.min(window.devicePixelRatio || 1, 1.25);
   var W = 1, H = 1;
 
@@ -1125,6 +1152,7 @@
     gl.uniform2f(U.viewport, W, H);
     gl.uniform2f(U.shift, cam.shiftX, cam.shiftY);
     gl.uniform1f(U.reveal, reduceMotion ? 1 : Math.min(1, (now - revealStart) / REVEAL_MS));
+    gl.uniform4f(U.axis, cam.targetX, cam.targetY - 0.8, 0, 1.6);
     gl.uniform1i(U.mode, mode);
     stepWake(now, dt);
     gl.uniform3f(U.mouse, wake.x, wake.y, wake.push);
