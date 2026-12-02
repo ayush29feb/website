@@ -2,8 +2,8 @@
 
 ## 2026-12-02 - Kiteboarding, and one menu
 
-- Link previews show a new card (name, portrait, a Hyperscape room scan and a tiny-world-model
-  frame) instead of an old paper thumbnail.
+- Link previews show a new card instead of an old paper thumbnail: name and portrait, the
+  Hyperscape room dissolving into splats, a video model sample, tiny-world-model, and a kiter.
 - A quiet aside under the bio: when not training neural networks, out kiteboarding, chasing wind
   instead of gradients (linked to Instagram).
 - The nav is now just the name, the theme toggle and Menu, at every width. The inline section links

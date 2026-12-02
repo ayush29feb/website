@@ -7,8 +7,10 @@
   Composes images/og-card.png, the site's link preview (1200 x 630).
   Open it from the dev server (python3 .claude/serve.py 8777, then
   http://localhost:8777/tools/og/card.html) and use "Download PNG".
-  Sources: images/ayush.png, images/tiny-world-model.png, and
-  tools/og/hyperscape-room.jpg (a frame of images/hyperscape.mp4 at 52.5 s).
+  Sources: images/ayush.png, images/tiny-world-model.png,
+  tools/og/hyperscape-splats.jpg (images/hyperscape.mp4 at 54.5 s, the room
+  dissolving into splats) and tools/og/video-model.jpg (images/mpgm/3.jpg
+  without its UI strip). The kiter and wake are drawn here.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -31,7 +33,8 @@
   await Promise.all(['250 88px Inter', '300 28px Inter', '600 14px Inter', '500 18px Inter'].map(function (f) {
     return document.fonts.load(f);
   }));
-  var room = await load('hyperscape-room.jpg');
+  var room = await load('hyperscape-splats.jpg');
+  var video = await load('video-model.jpg');
   var game = await load('../../images/tiny-world-model.png');
   var face = await load('../../images/ayush.png');
 
@@ -71,14 +74,97 @@
     x.restore();
   };
 
-  // the collage, back to front: the Hyperscape room, the game, the portrait
-  tile(room, 600, 54, 556, 300, 20, { ay: 0.55 });
-  chip('HYPERSCAPE', 620, 74);
-  tile(game, 870, 356, 300, 200, 16, { pixel: true });
-  chip('TINY-WORLD-MODEL', 888, 512);
+  // the collage, back to front: the Hyperscape room, the video model, the
+  // game, the portrait
+  tile(room, 588, 40, 384, 240, 18, { ax: 0.42 });
+  chip('HYPERSCAPE', 604, 56);
+  tile(video, 984, 66, 190, 240, 16, { ax: 0.58 });
+  chip('VIDEO MODELS', 996, 262);
+  tile(game, 872, 330, 300, 200, 16, { pixel: true });
+  chip('TINY-WORLD-MODEL', 888, 486);
   x.save();
   x.shadowColor = 'rgba(0,0,0,0.5)'; x.shadowBlur = 30; x.shadowOffsetX = 8;
   x.drawImage(face, 520, 250, 380, 380);
+  x.restore();
+
+  // a kiter across the top left, as in the site's background: a foam wake
+  // in S-turns behind, the kite downwind (the wind is from the top left)
+  var bez = function (p0, p1, p2, p3, t) {
+    var u = 1 - t;
+    return [u*u*u*p0[0] + 3*u*u*t*p1[0] + 3*u*t*t*p2[0] + t*t*t*p3[0],
+            u*u*u*p0[1] + 3*u*u*t*p1[1] + 3*u*t*t*p2[1] + t*t*t*p3[1]];
+  };
+  var segs = [[[-20, 92], [60, 40], [130, 40], [190, 78]],
+              [[190, 78], [250, 116], [320, 118], [372, 82]],
+              [[372, 82], [400, 63], [420, 60], [436, 64]]];
+  var pts = [];
+  segs.forEach(function (s, si) {
+    for (var i = si ? 1 : 0; i <= 40; i++) pts.push(bez(s[0], s[1], s[2], s[3], i / 40));
+  });
+  var n = pts.length;
+  x.save();
+  x.lineCap = 'round';
+  var norm = function (i) {
+    var a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    var dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1;
+    return [-dy / l, dx / l];
+  };
+  // a faint wash, widening behind: one band, fading toward the tail
+  var half = function (i) { return (3 + 16 * (1 - i / (n - 1))) / 2; };
+  x.beginPath();
+  for (var i = 0; i < n; i++) { var m = norm(i), w = half(i); x[i ? 'lineTo' : 'moveTo'](pts[i][0] + m[0] * w, pts[i][1] + m[1] * w); }
+  for (var i = n - 1; i >= 0; i--) { var m = norm(i), w = half(i); x.lineTo(pts[i][0] - m[0] * w, pts[i][1] - m[1] * w); }
+  x.closePath();
+  var gr = x.createLinearGradient(pts[0][0], 0, pts[n - 1][0], 0);
+  gr.addColorStop(0, 'rgba(236,234,230,0)');
+  gr.addColorStop(0.5, 'rgba(236,234,230,0.05)');
+  gr.addColorStop(1, 'rgba(236,234,230,0.13)');
+  x.fillStyle = gr; x.fill();
+  // broken foam along both edges, brighter near the board
+  x.lineWidth = 1.1;
+  for (var i = 2; i < n - 1; i++) {
+    if ((i * 7) % 5 > 2) continue;
+    var t = i / (n - 1), w = (3 + 16 * (1 - t)) / 2, m0 = norm(i - 1), m1 = norm(i);
+    x.strokeStyle = 'rgba(236,234,230,' + (0.08 + 0.42 * t * t) + ')';
+    [-1, 1].forEach(function (sd) {
+      x.beginPath();
+      x.moveTo(pts[i - 1][0] + m0[0] * w * sd, pts[i - 1][1] + m0[1] * w * sd);
+      x.lineTo(pts[i][0] + m1[0] * w * sd, pts[i][1] + m1[1] * w * sd);
+      x.stroke();
+    });
+  }
+  // flecks inside the wake
+  for (var i = 3; i < n - 2; i += 4) {
+    var t = i / (n - 1), w = (3 + 16 * (1 - t)) / 2, m = norm(i), j = Math.sin(i * 2.3) * 0.7;
+    x.fillStyle = 'rgba(236,234,230,' + (0.1 + 0.3 * t) + ')';
+    x.beginPath(); x.arc(pts[i][0] + m[0] * w * j, pts[i][1] + m[1] * w * j, 0.8, 0, Math.PI * 2); x.fill();
+  }
+  // rider: a board along the heading and a body
+  var R = pts[n - 1], hd = Math.atan2(R[1] - pts[n - 4][1], R[0] - pts[n - 4][0]);
+  x.translate(R[0], R[1]);
+  x.scale(1.25, 1.25);
+  var K = [44, 42];                                    // kite, down-right of the rider
+  x.save(); x.rotate(hd);
+  x.fillStyle = INK; rr(-8, -2.2, 16, 4.4, 2.2); x.fill();
+  x.restore();
+  x.fillStyle = '#d7d4cf'; x.beginPath(); x.arc(0, -0.5, 2.6, 0, Math.PI * 2); x.fill();
+  // the kite: a C opening back toward the rider, leading edge in the accent
+  x.translate(K[0], K[1]); x.rotate(Math.atan2(K[1], K[0]) - Math.PI / 2);
+  // lines from the bar (the rider is straight back along -y here) to the tips
+  var d = Math.hypot(K[0], K[1]);
+  x.strokeStyle = 'rgba(236,234,230,0.4)'; x.lineWidth = 0.6;
+  [[-1, -15.5, 3], [1, 15.5, 3], [-0.5, -6, 7], [0.5, 6, 7]].forEach(function (l) {
+    x.beginPath(); x.moveTo(l[0] * 2, -d + 5); x.lineTo(l[1], l[2]); x.stroke();
+  });
+  // canopy: leading edge bulging away, trailing edge toward the rider
+  x.beginPath(); x.moveTo(-16, 3); x.quadraticCurveTo(0, 17, 16, 3); x.quadraticCurveTo(0, 5, -16, 3);
+  x.fillStyle = 'rgba(226,144,106,0.55)'; x.fill();
+  x.strokeStyle = 'rgba(17,18,20,0.5)'; x.lineWidth = 0.8;
+  [-7, 0, 7].forEach(function (u) {                    // struts
+    x.beginPath(); x.moveTo(u, 10 - Math.abs(u) * 0.35); x.lineTo(u * 0.9, 5.5 - Math.abs(u) * 0.08); x.stroke();
+  });
+  x.beginPath(); x.moveTo(-16, 3); x.quadraticCurveTo(0, 17, 16, 3);
+  x.strokeStyle = ACC; x.lineWidth = 3; x.stroke();
   x.restore();
 
   // the words
