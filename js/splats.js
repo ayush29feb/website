@@ -9,9 +9,11 @@
    - and composite back-to-front with premultiplied alpha after a CPU
      counting-sort over view depth.
 
-   The default scene is generated procedurally (a synthetic "capture" of a
-   floating island), so the page ships no third-party splat data. A standard
-   .splat file can be dropped on the canvas, or passed as ?splat=<url>.
+   The default scene is a real capture of Ayush (data/ayush.splat, converted
+   from a 3DGS .ply by tools/ply_to_splat.py), streamed in so it resolves as it
+   downloads. Fallbacks, also reachable by ?scene=: a portrait built from a
+   photo (photo) and a procedural floating island (island). A standard .splat
+   file can be dropped on the canvas, or passed as ?splat=<url>.
    ========================================================================== */
 (function () {
   'use strict';
@@ -160,15 +162,24 @@
       rad * e1, rad * e2, rad / (e1 * e2), r, g, b, a);
   };
 
+  var PER_ROW = 512;                   // 512 splats * 4 texels = 2048 px wide
+
   Builder.prototype.pack = function () {
     var n = this.n;
-    var perRow = 512;                  // 512 splats * 4 texels = 2048 px wide
-    var width = perRow * 4;
-    var height = Math.max(1, Math.ceil(n / perRow));
+    var width = PER_ROW * 4;
+    var height = Math.max(1, Math.ceil(n / PER_ROW));
     var data = new Float32Array(width * height * 4);
-    for (var i = 0; i < n; i++) {
-      var row = (i / perRow) | 0;
-      var col = (i % perRow) * 4;
+    this.packInto(data, 0, n);
+    return { data: data, width: width, height: height, count: n, pos: this.pos.subarray(0, n * 3) };
+  };
+
+  // Write splats [i0, i1) into a texture-layout array (streaming fills it
+  // a slice at a time).
+  Builder.prototype.packInto = function (data, i0, i1) {
+    var width = PER_ROW * 4;
+    for (var i = i0; i < i1; i++) {
+      var row = (i / PER_ROW) | 0;
+      var col = (i % PER_ROW) * 4;
       var o = (row * width + col) * 4;
       var c6 = i * 6;
       data[o + 0] = this.pos[i * 3];
@@ -188,7 +199,6 @@
       data[o + 14] = this.col[i * 3 + 2];
       data[o + 15] = 0;
     }
-    return { data: data, width: width, height: height, count: n, pos: this.pos.subarray(0, n * 3) };
   };
 
   /* --------------------------------------------------------------- scene -- */
@@ -448,6 +458,26 @@
   // hold the whole thing in a texture.
   var MAX_LOADED = 900000;
 
+  // One .splat record (32 bytes) into the builder, transformed by
+  // (p - c) * k. Shared by the file parser and the streaming loader.
+  function pushRecord(B, f32, u8, src, cx, cy, cz, k) {
+    var o = src * 8, bo = src * 32;
+    var qw = (u8[bo + 28] - 128) / 128, qx = (u8[bo + 29] - 128) / 128;
+    var qy = (u8[bo + 30] - 128) / 128, qz = (u8[bo + 31] - 128) / 128;
+    var ql = Math.hypot(qw, qx, qy, qz) || 1;
+    qw /= ql; qx /= ql; qy /= ql; qz /= ql;
+    // rotation matrix columns
+    var ax = 1 - 2 * (qy * qy + qz * qz), ay = 2 * (qx * qy + qw * qz), az = 2 * (qx * qz - qw * qy);
+    var bx = 2 * (qx * qy - qw * qz), by = 1 - 2 * (qx * qx + qz * qz), bz = 2 * (qy * qz + qw * qx);
+    var ccx = 2 * (qx * qz + qw * qy), ccy = 2 * (qy * qz - qw * qx), ccz = 1 - 2 * (qx * qx + qy * qy);
+    B.push(
+      (f32[o] - cx) * k, (f32[o + 1] - cy) * k, (f32[o + 2] - cz) * k,
+      ax, ay, az, bx, by, bz, ccx, ccy, ccz,
+      f32[o + 3] * k, f32[o + 4] * k, f32[o + 5] * k,
+      u8[bo + 24] / 255, u8[bo + 25] / 255, u8[bo + 26] / 255, u8[bo + 27] / 255
+    );
+  }
+
   function parseSplatFile(buffer) {
     var ROW = 32;
     var total = Math.floor(buffer.byteLength / ROW);
@@ -475,24 +505,7 @@
     radii.sort(function (a, b) { return a - b; });
     var spread = radii.length ? radii[Math.min(radii.length - 1, Math.floor(radii.length * 0.96))] : 1;
     var k = spread > 0 ? 1.0 / spread : 1;
-    for (var sIdx = 0; sIdx < n; sIdx++) {
-      var src = sIdx * stride;
-      var o = src * 8, bo = src * 32;
-      var qw = (u8[bo + 28] - 128) / 128, qx = (u8[bo + 29] - 128) / 128;
-      var qy = (u8[bo + 30] - 128) / 128, qz = (u8[bo + 31] - 128) / 128;
-      var ql = Math.hypot(qw, qx, qy, qz) || 1;
-      qw /= ql; qx /= ql; qy /= ql; qz /= ql;
-      // rotation matrix columns
-      var ax = 1 - 2 * (qy * qy + qz * qz), ay = 2 * (qx * qy + qw * qz), az = 2 * (qx * qz - qw * qy);
-      var bx = 2 * (qx * qy - qw * qz), by = 1 - 2 * (qx * qx + qz * qz), bz = 2 * (qy * qz + qw * qx);
-      var ccx = 2 * (qx * qz + qw * qy), ccy = 2 * (qy * qz - qw * qx), ccz = 1 - 2 * (qx * qx + qy * qy);
-      B.push(
-        (f32[o] - cx) * k, (f32[o + 1] - cy) * k, (f32[o + 2] - cz) * k,
-        ax, ay, az, bx, by, bz, ccx, ccy, ccz,
-        f32[o + 3] * k, f32[o + 4] * k, f32[o + 5] * k,
-        u8[bo + 24] / 255, u8[bo + 25] / 255, u8[bo + 26] / 255, u8[bo + 27] / 255
-      );
-    }
+    for (var sIdx = 0; sIdx < n; sIdx++) pushRecord(B, f32, u8, sIdx * stride, cx, cy, cz, k);
     return B.pack();
   }
 
@@ -691,9 +704,10 @@
 
   function uploadScene(s) {
     scene = s;
-    order = new Uint32Array(s.count);
-    depths = new Int32Array(s.count);
-    for (var i = 0; i < s.count; i++) order[i] = i;
+    var cap = s.cap || s.count;        // a streaming scene reserves its full size
+    order = new Uint32Array(cap);
+    depths = new Int32Array(cap);
+    for (var i = 0; i < cap; i++) order[i] = i;
 
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -710,12 +724,26 @@
     lastSortKey = null;
   }
 
+  // More of a streaming scene has arrived: upload just the new texture rows.
+  function growScene(count) {
+    var r0 = Math.floor(scene.count / PER_ROW), r1 = Math.ceil(count / PER_ROW);
+    scene.count = count;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, r0, scene.width, r1 - r0, gl.RGBA, gl.FLOAT,
+      scene.data, r0 * scene.width * 4);
+    if (hudCount) hudCount.textContent = formatCount(count);
+    lastSortKey = null;
+  }
+
   // counting sort over quantized view depth, farthest first
   var lastSortKey = null;
   function sortByDepth(view) {
     var n = scene.count, pos = scene.pos;
     var v2 = view[2], v6 = view[6], v10 = view[10], v14 = view[14];
-    var key = (v2 * 1000 | 0) + ',' + (v6 * 1000 | 0) + ',' + (v10 * 1000 | 0) + ',' + (v14 * 100 | 0);
+    // Quantised so a slow sway re-sorts a few times a second, not every
+    // frame: at 600k gaussians the sort is the frame's main CPU cost, and an
+    // order a fraction of a degree stale is invisible.
+    var key = (v2 * 200 | 0) + ',' + (v6 * 200 | 0) + ',' + (v10 * 200 | 0) + ',' + (v14 * 50 | 0);
     if (key === lastSortKey) return false;
     lastSortKey = key;
 
@@ -894,6 +922,16 @@
   // canvas has a narrow horizontal field, so the camera has to pull back.
   // Wide screens push the subject right, clearing space for the headline;
   // narrow ones centre it and lift it above the copy.
+  // Per figure, per band (narrow, mid, wide): the world half-width that must
+  // fit across, the nearest the camera may come, where the camera aims in x,
+  // and how far up the screen (NDC) the figure is lifted. The capture is a
+  // tall half-body, so it sits further back than the head-and-shoulders photo.
+  var FRAMES = {
+    photo:   { halfW: [0.86, 0.86, 0.95], near: [2.2, 2.2, 2.2], x: [0, -0.3, -0.52], lift: [0.46, 0.2, 0.06] },
+    capture: { halfW: [0.86, 0.86, 0.95], near: [2.75, 3.0, 2.3], x: [0.095, -0.55, -0.64], lift: [0.3, 0.0, 0.04] }
+  };
+  var figure = 'photo';
+
   function framing() {
     if (!portraitMode) return;
     var r = canvas.getBoundingClientRect();
@@ -902,12 +940,11 @@
     var tanX = tanY * (w / h);
 
     var band = w >= 1000 ? 2 : w >= 780 ? 1 : 0;
-    var halfW = band === 2 ? 0.95 : 0.86;          // world half-width to show
-    var dist = Math.max(2.2, Math.min(5.0, halfW / Math.max(0.08, tanX)));
-    var ndcY = band === 2 ? 0.06 : band === 1 ? 0.2 : 0.46;
+    var F = FRAMES[figure];
+    var dist = Math.max(F.near[band], Math.min(5.0, F.halfW[band] / Math.max(0.08, tanX)));
 
-    cam.targetX = band === 2 ? -0.52 : band === 1 ? -0.3 : 0;
-    cam.targetY = 0.08 - ndcY * dist * tanY;
+    cam.targetX = F.x[band];
+    cam.targetY = 0.08 - F.lift[band] * dist * tanY;
     cam.tDist = dist;
   }
 
@@ -1012,10 +1049,11 @@
   var wantScene = params.get('scene');
   var started = false;
 
-  function start(s, isPortrait) {
+  function start(s, isPortrait, fig) {
     if (started) return;
     started = true;
     portraitMode = !!isPortrait;
+    figure = fig || 'photo';
     framing();
     cam.dist = cam.tDist;
     uploadScene(s);
@@ -1047,6 +1085,75 @@
     img.src = 'images/ayush.png';
   }
 
+  // The featured capture (tools/ply_to_splat.py), already in portrait world
+  // units. Records are ordered most-important first, so it is uploaded as it
+  // streams in and the figure resolves while the rest downloads.
+  var CAPTURE = 'data/ayush.splat';
+
+  function startCapture() {
+    fetch(CAPTURE).then(function (res) {
+      if (!res.ok || !res.body) throw new Error('capture ' + res.status);
+      var size = +res.headers.get('content-length') || 0;
+      var total = Math.min(MAX_LOADED, size ? Math.floor(size / 32) : MAX_LOADED);
+      var buf = new Uint8Array(size || 1 << 24);
+      var got = 0, parsed = 0, last = 0;
+      var B = new Builder(total, mulberry32(7));
+      var height = Math.ceil(total / PER_ROW);
+      var s = {
+        data: new Float32Array(PER_ROW * 4 * height * 4),
+        width: PER_ROW * 4, height: height,
+        count: 0, cap: total, pos: B.pos
+      };
+      var reader = res.body.getReader();
+      if (hudCount) hudCount.textContent = '…';
+
+      function flush() {
+        var rows = Math.min(total, Math.floor(got / 32));
+        if (rows <= parsed) return;
+        var f32 = new Float32Array(buf.buffer, 0, rows * 8);
+        for (var i = parsed; i < rows; i++) pushRecord(B, f32, buf, i, 0, 0, 0, 1);
+        B.packInto(s.data, parsed, rows);
+        if (!started) { s.count = rows; start(s, true, 'capture'); }
+        else growScene(rows);
+        parsed = rows;
+        last = performance.now();
+      }
+
+      // Hand the main thread back after each upload: on a fast connection
+      // every read resolves immediately and would otherwise starve rendering
+      // until the whole file is in.
+      function nextFrame() {
+        return new Promise(function (ok) {
+          var t = setTimeout(ok, 60);
+          requestAnimationFrame(function () { clearTimeout(t); ok(); });
+        });
+      }
+
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) { flush(); return; }
+          var chunk = r.value;
+          if (got + chunk.length > buf.length) {        // no content-length
+            var bigger = new Uint8Array(Math.max(buf.length * 2, got + chunk.length));
+            bigger.set(buf.subarray(0, got));
+            buf = bigger;
+          }
+          buf.set(chunk, got);
+          got += chunk.length;
+          // first upload once a twentieth is in (the largest gaussians come
+          // first, so that already reads as the figure), then every 120 ms
+          var due = started ? performance.now() - last > 120 : got >= total * 32 * 0.05;
+          if (!due) return pump();
+          flush();
+          return nextFrame().then(pump);
+        });
+      }
+      return pump();
+    }).catch(function () {
+      if (!started) startPortrait();
+    });
+  }
+
   if (remote && /^https?:\/\//.test(remote)) {
     if (hudCount) hudCount.textContent = '…';
     fetch(remote)
@@ -1059,7 +1166,9 @@
       .catch(startPortrait);
   } else if (wantScene === 'island') {
     startIsland();
-  } else {
+  } else if (wantScene === 'photo') {
     startPortrait();
+  } else {
+    startCapture();
   }
 })();

@@ -8,3 +8,6 @@
 # Thumbnails
 ehthumbs.db
 Thumbs.db
+
+# Raw 3DGS captures: convert with tools/ply_to_splat.py, ship only the .splat
+*.ply

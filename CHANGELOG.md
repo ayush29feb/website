@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-01 - A real capture in the hero
+
+- The hero now shows a real 3D Gaussian splat capture of me (607k gaussians, `data/ayush.splat`)
+  instead of the splat portrait generated from a photo. The photo portrait and the island remain
+  as fallbacks (`?scene=photo`, `?scene=island`).
+- The capture streams in: the largest gaussians are stored first, so the figure appears after the
+  first ~1 MB and fills in as the rest of the 19 MB arrives.
+- `tools/ply_to_splat.py` converts a 3DGS `.ply` into the hero format; it can also merge gaussians
+  per voxel (`--voxel`) when a lighter file is wanted.
+- Framing tuned per breakpoint for a half-body figure, clear of the nav, HUD and headline.
+- The depth sort runs a few times a second during the sway rather than every frame.
+
 ## 2026-11-30 - Copy audit
 
 - Bio: "I work on spatial intelligence - giving machines the ability to see,

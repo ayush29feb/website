@@ -17,7 +17,8 @@ The hero renders a real 3D Gaussian splat scene in WebGL2, written for this site
 - `js/splats.js` — the Gaussian splat renderer (see below)
 - `js/site.js` — theme toggle, scroll reveals, side rail, lazy video playback
 - `images/` — photos, publication media (mp4), and `images/posters/` thumbnails
-- `data/` — BibTeX files for publications
+- `data/` — BibTeX files for publications, and `ayush.splat`, the hero capture
+- `tools/ply_to_splat.py` — converts a 3DGS `.ply` capture into the hero's `.splat` (numpy)
 - `.claude/serve.py` + `.claude/launch.json` — dev server that sends `Cache-Control: no-store`
 
 ## Running Locally
@@ -48,16 +49,27 @@ A dependency-free 3D Gaussian splatting rasterizer. Per frame it:
 Gaussian data lives in an `RGBA32F` texture, 4 texels per splat (mean + opacity, covariance, reveal
 order, colour), indexed by an instanced `uint` attribute holding the sort order.
 
-Three scene sources:
+Scene sources:
 
-- **Portrait (default)** — `buildPortrait()` turns `images/ayush.png` into splats: one gaussian per
-  sampled opaque pixel, lifted onto a dome + luminance relief, oriented to the relief normal, with a
-  sparse darker shell behind so the silhouette has volume. Because the relief is only valid
-  near-frontal, the camera sways within ±0.7 rad instead of orbiting (`portraitMode`).
-- **Island** — `buildWorld()`, a procedural floating island (terrain, lake, trees, haze). Used as
-  the fallback when the photo cannot be read, or via `?scene=island`.
-- **A real capture** — drop a `.splat` file on the hero, or pass `?splat=<https url>`.
-  `parseSplatFile()` reads the standard 32-byte record layout and switches to free orbit.
+- **Capture (default)** — `data/ayush.splat`, a real 607k-gaussian capture of Ayush. It is streamed
+  (`startCapture()`): records are stored most-important first, so the first 5% already reads as the
+  figure, and later chunks are appended with `growScene()`, which uploads only the new texture rows.
+  It is a frontal capture (shallow depth), so it uses the same sway-not-orbit `portraitMode` as the
+  photo, with its own framing in `FRAMES.capture`.
+- **Photo** — `buildPortrait()` turns `images/ayush.png` into splats: one gaussian per sampled
+  opaque pixel on a dome + luminance relief, with a sparse darker shell behind. The fallback when
+  the capture cannot be fetched, or via `?scene=photo`.
+- **Island** — `buildWorld()`, a procedural floating island. Used when the photo cannot be read
+  either, or via `?scene=island`.
+- **Any other capture** — drop a `.splat` file on the hero, or pass `?splat=<https url>`.
+  `parseSplatFile()` reads the standard 32-byte record layout, normalises it, and switches to free
+  orbit.
+
+To replace the capture: `python3 tools/ply_to_splat.py new.ply data/ayush.splat`. The script
+assumes y up and the figure facing +z (the camera looking down −z), scales it to 1.6 world units
+tall, and centres it where the photo portrait sat. Keep the `.ply` out of the repo (`*.ply` is
+gitignored); only the converted `.splat` ships. The depth sort is re-run only when the view moves a
+few tenths of a degree, since at 600k gaussians it is the frame's main CPU cost.
 
 Render modes (the hero's segmented control): `0` splats, `1` ellipsoid outlines at 1σ, `2` centers.
 
